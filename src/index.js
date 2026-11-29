@@ -2583,7 +2583,8 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   /* PIDIÓ LA UBICACIÓN DE UN AUTO NUESTRO (Maxi, 10/11): con la dirección
      va el link, si todavía no lo tiene. Quien pregunta dónde verlo ya
      está interesado. */
-  const loPide = /foto|video|info|imagen|link|ficha|contame m[aá]s|m[aá]s datos/i
+  /* "Quiero info" ya no trae fotos y link de una (Maxi, 29/11: "no mandes todo junto"). */
+  const loPide = /foto|video|imagen|link|ficha/i
     .test(String(ultimo?.texto ?? '').replace(/\[[^\]]*\]/g, '')) || dato.ubicacion === true;
   const auto = loPide ? (autos ?? []).find((a) => a.id === dato.ficha_de) : null;
 
