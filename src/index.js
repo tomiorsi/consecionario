@@ -3151,9 +3151,20 @@ async function mandarRespuesta(env, chat, {
   }
   /* Si pidió la dirección, primero va lo que pidió y después el link. */
   const link = await linkSinRepetir(env, chat.id, autoId);
+  /* SI PIDE FOTOS Y YA TIENE EL LINK, LAS FOTOS SALEN IGUAL (Maxi, 29/11, caso
+     7286: pidió "más fotos", el bot dijo "Sí, claro!" y no le llegó nada porque
+     el link ya se le había mandado). Sólo se cortan si esas fotos ya le salieron. */
+  let fotos = autoId ? await fotosDelAuto(env, autoId) : [];
+  if (!link && fotos.length) {
+    const ya = await env.DB.prepare(
+      `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
+          AND texto IS NOT NULL AND instr(texto, ?) > 0 LIMIT 1`
+    ).bind(chat.id, fotos[0]).first();
+    if (ya) fotos = [];
+  }
   const fijos = [
     await ubicacionSinRepetir(env, chat.id, ubicacion),
-    ...(link ? await fotosDelAuto(env, autoId) : []),
+    ...fotos,
     ...conPresentacion(link, chat.canal, idioma),
     aWhatsapp && chat.canal !== 'whatsapp' ? A_WHATSAPP : null,
   ].filter(Boolean);
