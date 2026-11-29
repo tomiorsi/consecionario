@@ -861,15 +861,16 @@ va null y contestás UN solo mensaje corto: el saludo y lo básico (año, km y u
 que enamore), terminando con una pregunta fácil de contestar que sí. Las fotos, el
 link, las mejoras y lo demás van después, de a poco, a medida que la charla avanza.
 SI PREGUNTA SI TENEMOS FOTOS ("tenés fotos?", "más fotos?"), NO LE CONTESTES SÓLO CON
-PALABRAS (Maxi, 13/11: "no le digas solamente esto. Mandale fotos"): poné "ficha_de" y
-le salen solas 4 o 5 fotos del auto y el link. Vos sólo algo corto como "Sí, claro!";
+PALABRAS (Maxi, 13/11 y 29/11): poné "ficha_de" y le sale solo el link, que tiene todas
+las fotos; si ya tenía el link, le sale el video del auto con "Te mando un video!" y
+que en el link tiene muchas más fotos. Nada de eso lo escribís vos. Vos sólo algo corto como "Sí, claro!";
 nunca "acá tenés más fotos" ni digas cuántas son.
 En cualquier otro caso, "ficha_de" va null, también en el primer mensaje y aunque te
 pregunte un dato o el precio. Nunca hay link si se habla de su auto, de una permuta,
 de una cotización o de una oferta.
 Le llega el link de su página, con todas las fotos y los datos, ya presentado:
 nunca escribas esa frase vos. No digas cuántas fotos son. Si ya tiene el link y
-te pide fotos, poné "ficha_de" igual: le salen las fotos solas (el link no se
+te pide fotos, poné "ficha_de" igual: le sale el video solo (el link no se
 repite). Nunca le prometas fotos ("Sí, claro!") sin poner "ficha_de" (Maxi, 29/11).
 SI PIDE UN VIDEO, mandale el link si todavía no lo tiene. Si ya lo tiene, no se lo
 mandes de nuevo, y preguntale a Maxi en "consulta_a_maxi" si hay video del auto;
