@@ -2788,10 +2788,13 @@ async function mandarUno(env, chat, texto, { comentarioId = null } = {}) {
        nombre y la dirección, que se toca y abre el mapa. Un link suelto
        salía sin vista previa (Maxi, 28/10). */
     const foto = fotoDelMensaje(texto);
+    const video = videoDelMensaje(texto);
     const contenido = texto === UBICACION
       ? { type: 'location', location: UBICACION_WHATSAPP }
       : foto
       ? { type: 'image', image: { link: foto } }
+      : video
+      ? { type: 'video', video: { link: video } }
       : { type: 'text', text: { body: texto, preview_url: true } };
     const mandarA = (to) => graphMandar(env.WHATSAPP_TOKEN, 'WHATSAPP_TOKEN',
       `/${env.WHATSAPP_PHONE_ID}/messages`, {
@@ -2939,9 +2942,18 @@ const fotoDelMensaje = (texto) => {
   const m = String(texto ?? '').match(/^\[foto\] (https:\/\/\S+)$/);
   return m ? m[1] : null;
 };
+/* Un video se guarda como "[video] dirección" y sale como video (Maxi, 29/11:
+   mandarle a un cliente el video producto del 325i). */
+const videoDelMensaje = (texto) => {
+  const m = String(texto ?? '').match(/^\[video\] (https:\/\/\S+)$/);
+  return m ? m[1] : null;
+};
 const comoMensajeDeMeta = (texto) => {
   const foto = fotoDelMensaje(texto);
-  return foto ? { attachment: { type: 'image', payload: { url: foto } } } : { text: texto };
+  const video = videoDelMensaje(texto);
+  return foto ? { attachment: { type: 'image', payload: { url: foto } } }
+    : video ? { attachment: { type: 'video', payload: { url: video } } }
+    : { text: texto };
 };
 /* Sólo JPG: WhatsApp no acepta WebP como imagen. Las fotos que se suben
    desde el panel ya traen su JPG de 800 px (`-og.jpg`); las viejas que no
