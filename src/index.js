@@ -2939,6 +2939,7 @@ const conPresentacion = (link, _canal = 'whatsapp', idioma = 'es') => {
    lo que reconoce `mandarUno` para mandarla como imagen y no como texto. */
 const FOTOS_A_MANDAR = 5;
 const MARCA_DE_FOTO = '[foto] ';
+const MARCA_DE_VIDEO = '[video] ';
 const fotoDelMensaje = (texto) => {
   const m = String(texto ?? '').match(/^\[foto\] (https:\/\/\S+)$/);
   return m ? m[1] : null;
@@ -3164,16 +3165,32 @@ async function mandarRespuesta(env, chat, {
   }
   /* Si pidió la dirección, primero va lo que pidió y después el link. */
   const link = await linkSinRepetir(env, chat.id, autoId);
-  /* SI PIDE FOTOS Y YA TIENE EL LINK, LAS FOTOS SALEN IGUAL (Maxi, 29/11, caso
-     7286: pidió "más fotos", el bot dijo "Sí, claro!" y no le llegó nada porque
-     el link ya se le había mandado). Sólo se cortan si esas fotos ya le salieron. */
-  let fotos = autoId ? await fotosDelAuto(env, autoId) : [];
-  if (!link && fotos.length) {
-    const ya = await env.DB.prepare(
-      `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
-          AND texto IS NOT NULL AND instr(texto, ?) > 0 LIMIT 1`
-    ).bind(chat.id, fotos[0]).first();
-    if (ya) fotos = [];
+  /* SI PIDE FOTOS (Maxi, 29/11): la primera vez, el link (que tiene todas). Si
+     ya tiene el link, el video producto del auto con "Te mando un video!" y
+     que en el link tiene muchas más fotos. Si el auto no tiene video o ya se
+     lo mandamos, salen sus primeras fotos (que nunca quede un "Sí, claro!" sin
+     nada, caso 7286). */
+  let fotos = [];
+  if (autoId && !link) {
+    const ultimoDel = (await env.DB.prepare(
+      `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante' ORDER BY id DESC LIMIT 1`
+    ).bind(chat.id).first())?.texto ?? '';
+    if (/foto|video|imagen|im[aá]gen/i.test(String(ultimoDel))) {
+      const yaMandado = async (t) => Boolean(await env.DB.prepare(
+        `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
+            AND texto IS NOT NULL AND instr(texto, ?) > 0 LIMIT 1`
+      ).bind(chat.id, t).first());
+      const v = (await env.DB.prepare(
+        `SELECT video_clave FROM rt_campanas WHERE auto_id = ? AND video_clave IS NOT NULL ORDER BY id DESC LIMIT 1`
+      ).bind(autoId).first().catch(() => null))?.video_clave;
+      const video = v ? `${MARCA_DE_VIDEO}${SITIO}/fotos/${v}` : null;
+      if (video && !(await yaMandado(video))) {
+        fotos = ['Te mando un video!', video, 'Y en el link que te pasé tenés muchas más fotos.'];
+      } else {
+        const fs = await fotosDelAuto(env, autoId);
+        if (fs.length && !(await yaMandado(fs[0]))) fotos = fs;
+      }
+    }
   }
   const fijos = [
     await ubicacionSinRepetir(env, chat.id, ubicacion),
