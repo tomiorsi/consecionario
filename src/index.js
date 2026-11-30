@@ -4410,6 +4410,20 @@ async function avisarEsperadoAMaxi(env, chat, e) {
   await anotarAviso(env, `ATENCIÓN: escribió ${e.nota ? e.nota.split('.')[0] : 'el cliente que esperabas'} por ${chat.canal}\n${quien}\nLo sigo con la charla de antes.`);
 }
 
+/* UNA OFERTA VA A IMPORTANTE EN EL MOMENTO (Maxi, 30/11: "Gracias por la oferta,
+   Carlos. Dejame que se lo paso al equipo y lo charlamos. Lo ponés en importante").
+   Sin fotos de por medio. Si Maxi lo sacó a mano, no vuelve a entrar. */
+async function sumarAImportantes(env, chatId) {
+  if (chatId === COLO_CHAT) return;
+  const jefe = await chatDelJefe(env);
+  if (jefe && jefe.id === chatId) return;
+  const lista = (await leerEstado(env, 'importantes'))?.valor ?? [];
+  if (lista.includes(chatId)) return;
+  const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
+  if (sacados.includes(chatId)) return;
+  await guardarEstado(env, 'importantes', [...lista, chatId]);
+}
+
 async function sumarAImportantesSiHayFotos(env, chatId) {
   /* Los chats del equipo (Maxi y Colo) nunca son Importante (22/11: entró el de Maxi). */
   if (chatId === COLO_CHAT) return;
@@ -5612,6 +5626,9 @@ async function atenderSolo(env, disparos) {
         r.responder = false;
         r.visitaAConfirmar = true;
         r.derivar = r.derivar ?? 'Quiere venir hoy: lo sigue el equipo';
+      }
+      if (r.derivar && /^\s*oferta\b/i.test(r.derivar)) {
+        await sumarAImportantes(env, chat.id).catch((e) => console.error('Importantes:', e?.message ?? e));
       }
       if (r.derivar) {
         /* Si es para tasar, la nota de tasar se queda: dice más. */
