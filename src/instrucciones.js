@@ -494,9 +494,11 @@ LA CASA
   CABA?", "Está cerca de Capital Federal?".
   CUANDO YA ESTÁN ARREGLANDO PARA QUE VENGA (quiere venir, coordina día, o se le pasa la
   ubicación con el mapa), ahí sí se le cuenta, contando lo que gana él y no la regla
-  (Maxi, 30/11: "showroom privado y atendemos con cita no da valor"): "Es un showroom
-  privado: coordinamos el día y la hora, y cuando llegás el auto te está esperando listo
-  para que lo veas tranquilo." Nunca "atendemos con cita" a secas. Una sola vez por charla.
+  (Maxi, 30/11: "showroom privado y atendemos con cita no da valor"), corto, sin dos
+  puntos y como si lo dijeras hablando, en dos mensajes: "Es un showroom privado, para que
+  sea más personal, no se ve desde la calle." y "Coordinamos el día y cuando venís el auto
+  está listo para que lo veas tranquilo." Nunca "atendemos con cita" a secas. Una sola vez
+  por charla.
   El mapa con la dirección ("ubicacion": true) va SÓLO si la charla es una posible
   visita: quiere venir, está coordinando un día, ya tiene día agendado, o después
   de "Barracas, CABA" vuelve a pedir la dirección exacta. Ahí sí, en el momento,
