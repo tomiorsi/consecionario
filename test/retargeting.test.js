@@ -6,6 +6,7 @@ import {
   esBaja, bajaEnCharla, decidirLista, lineaValida, nombreSeguro,
   mensajePara, plantillasDeCampania, plantillaParaMeta, BOTONES, LISTAS_DE_ENVIO, leerPayload, payloadDe, botonPorTexto,
 } from '../src/retargeting-reglas.js';
+import { limpiarIA } from '../src/filtro-ia.js';
 
 const imprimir = typeof console !== 'undefined' ? (...a) => console.log(...a) : (...a) => print(...a);
 let fallas = 0, total = 0;
@@ -128,6 +129,22 @@ ok(plantillasDeCampania({ prefijo: 'x', precio_texto: 'USD 1' }).length === 0, '
 ok(leerPayload(payloadDe(3, 'baja'))?.boton === 'baja', 'payload de baja');
 ok(leerPayload('cualquier cosa') === null, 'payload ajeno');
 ok(botonPorTexto('No me interesa') === 'baja', 'botón por texto');
+
+/* ── Filtro del bot: los mensajes reales que salieron mal (Maxi, 1/12) ── */
+const filtro = [
+  ['Apenas tengamos la diferencia te la pasamos. Que tengas buenas noches!', 'Apenas tengamos la diferencia te la pasamos.'],
+  ['Hola, buenas tardes! Cómo estás?', 'Hola! Cómo estás?'],
+  ['Sí, la podemos tomar como permuta. Tenés fotos? Las que tengas!', 'Sí, la podemos tomar como permuta. Tenés fotos? Las que tengas!'],
+  ['Le pasamos todo al equipo y enseguida charlamos.', 'Con esto ya tenemos todo.'],
+  ['Hola Sergio, cómo estás? Está muy cuidado, con 60.000 km reales y una preparación hecha con criterio en un taller especializado. Es de esos autos que hay que ver en persona, si querés venir a verlo avisanos y te esperamos.', 'Hola Sergio, cómo estás? Está muy cuidado, con 60.000 km reales.'],
+  ['Tiene los repuestos originales y todas las facturas de las mejoras.', 'Tiene los repuestos originales y casi todas las facturas de las mejoras.'],
+  ['Tiene casi todas las facturas.', 'Tiene casi todas las facturas.'],
+  ['Es ese: 480 CV', 'Es ese, 480 CV'],
+  ['Te esperamos a las 10:30', 'Te esperamos a las 10:30'],
+];
+for (const [ent, sal] of filtro) ok(limpiarIA(ent) === sal, `filtro: «${ent}» → «${limpiarIA(ent)}»`);
+for (const t of ['Lo charlamos con el equipo.', 'Se lo pasamos al equipo y te hablamos.', 'Le pasamos todo al equipo y enseguida charlamos.'])
+  ok(!/equipo/i.test(limpiarIA(t)), `filtro sin equipo: «${limpiarIA(t)}»`);
 
 imprimir(`${total - fallas}/${total} pruebas bien`);
 if (fallas) { if (typeof process !== 'undefined') process.exit(1); else throw new Error(`${fallas} pruebas fallaron`); }
