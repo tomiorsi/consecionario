@@ -99,7 +99,7 @@ const precioDe = (a) =>
    las comillas simples y dobles, asi que no hace falta pasarlo por
    `escapar` —y pasarlo lo romperia, porque un `&amp;` dentro de una
    direccion ya codificada llegaria literal al chat. */
-const WHATSAPP = '5491176703813';
+const WHATSAPP = '5491176774237';
 
 function consultar(a) {
   const senas = [

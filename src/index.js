@@ -3046,7 +3046,7 @@ const UBICACION_WHATSAPP = {
    Maxi sigue las charlas por WhatsApp (28/10). El bot le dice con
    amabilidad que sigan por ahí, y el link va fijo, en su propio mensaje:
    es el mismo número del botón del sitio (public/wa.js). */
-const A_WHATSAPP = 'https://wa.me/5491176703813';
+const A_WHATSAPP = 'https://wa.me/5491176774237';
 
 /* EL ORDEN DE LOS MENSAJES: lo que se cuenta, después lo fijo (el link
    del auto, la ubicación) y al final la pregunta, si la última parte es
@@ -4349,7 +4349,7 @@ function ayudasRT(env) {
     const d = soloDigitos(chat?.externo_id);
     return Boolean(chat && (chat.id === jefe?.id || chat.id === COLO_CHAT
       || (soloDigitos(env.SUPERVISOR_WHATSAPP) && d === soloDigitos(env.SUPERVISOR_WHATSAPP))
-      || d.endsWith('1176703813')));
+      || d.endsWith('1176703813') || d.endsWith('1176774237')));
   };
   h.mandarYGuardar = async (env2, chat, texto) => {
     const id = await mandarUno(env2, chat, texto);
@@ -4758,7 +4758,7 @@ async function buenDia(env, { aPedido = false, porPanel = false, devolver = fals
   const cancRes = (await leerEstado(env, 'visitas_canceladas'))?.valor ?? {};
   const fueraRes = (c) => !c || (cancRes[c.id] && Date.now() - Date.parse(cancRes[c.id]) < 4 * 24 * HORAS) || c.id === jefe?.id || c.id === COLO_CHAT || sacadosRes.has(c.id)
     || String(c.nota ?? '').startsWith('NO VA')
-    || soloDigitos(c.externo_id) === soloDigitos(env.SUPERVISOR_WHATSAPP) || soloDigitos(c.externo_id).endsWith('1176703813');
+    || soloDigitos(c.externo_id) === soloDigitos(env.SUPERVISOR_WHATSAPP) || soloDigitos(c.externo_id).endsWith('1176703813') || soloDigitos(c.externo_id).endsWith('1176774237');
   const { results: tasar0 } = await env.DB.prepare(
     `SELECT id, canal, externo_id, nombre, nota FROM conversaciones
       WHERE nota LIKE ? AND ultimo > datetime('now','-14 days') LIMIT 25`
