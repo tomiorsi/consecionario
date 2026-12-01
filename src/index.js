@@ -3352,7 +3352,12 @@ export class Envios extends DurableObject {
 
   async encolar(chat, pasos, autor, visto, humanoAntes = 0) {
     /* Una respuesta nueva reemplaza a la que estaba saliendo. */
-    const cola = pasos.map((p) => ({ ...p, chat, autor, visto, humanoAntes }));
+    /* SIN DOS PUNTOS, NUNCA (Maxi, 30/11: "sacá los dos puntos para siempre de tu
+       vocabulario"). Lo que escribe el bot sale sin ": " (las direcciones y las
+       horas no llevan espacio después de los dos puntos, así que no se tocan). */
+    const sinDosPuntos = (t) => (autor === 'ia' && typeof t === 'string' && !/^\[(foto|video)\] /.test(t))
+      ? t.replace(/\s*:\s+/g, ', ') : t;
+    const cola = pasos.map((p) => ({ ...p, ...(typeof p.texto === 'string' ? { texto: sinDosPuntos(p.texto) } : {}), chat, autor, visto, humanoAntes }));
     await this.ctx.storage.put('cola', cola);
     await this.ctx.storage.setAlarm(Date.now() + cola[0].espera);
   }
