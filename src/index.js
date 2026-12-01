@@ -5515,12 +5515,18 @@ async function atenderSolo(env, disparos) {
          cuando pidió "Me dirías el precio?" nadie le contestó). Si el chat lo pasó
          la IA (no entró nadie del equipo todavía) y pregunta el precio, el bot
          contesta igual. */
+      /* Y NO SÓLO EL PRECIO (Maxi, 30/11, furioso: Gastón quería "algo más
+         potente" y el de Santiago preguntó si con la repro el M240i se usa
+         normal; los dos quedaron colgados horas porque el bot los había pasado
+         y nadie del equipo entró). Si lo pasó la IA o quedó para tasar y nadie
+         del equipo escribió, el bot sigue la charla. Cuando escribe una
+         persona, el chat es del equipo como siempre. */
       let soloPrecio = false;
-      if (!esPrueba && chat.humano && String(chat.nota ?? '').startsWith('La IA lo pasó')
+      if (!esPrueba && chat.humano
+          && /^(La IA lo pasó|Para tasar)/.test(String(chat.nota ?? ''))
+          && !/borr|baja|persona|humano|hoy|compr[oó]|enojad|queja/i.test(String(chat.nota ?? ''))
           && !(await loAtendioElEquipo(env, chat.id))) {
-        const dijo = await env.DB.prepare('SELECT texto FROM mensajes WHERE id = ?').bind(d.mensaje).first();
-        soloPrecio = /precio|cu[aá]nto (sale|vale|est[aá]|cuesta|pedís|pedis|es)|valor|en cu[aá]nto|cu[aá]nto la|cu[aá]nto el/i
-          .test(String(dijo?.texto ?? ''));
+        soloPrecio = true;
       }
       if (!esPrueba && !soloPrecio && (chat.humano || await loAtendioElEquipo(env, chat.id))) continue;
 
@@ -5627,7 +5633,9 @@ async function atenderSolo(env, disparos) {
         r.visitaAConfirmar = true;
         r.derivar = r.derivar ?? 'Quiere venir hoy: lo sigue el equipo';
       }
-      if (r.derivar && /^\s*oferta\b/i.test(r.derivar)) {
+      /* TODO CHAT QUE EL BOT PASA AL EQUIPO VA A IMPORTANTE (Maxi, 30/11):
+         si no, nadie lo ve y el cliente queda colgado. */
+      if (r.derivar) {
         await sumarAImportantes(env, chat.id).catch((e) => console.error('Importantes:', e?.message ?? e));
       }
       if (r.derivar) {
