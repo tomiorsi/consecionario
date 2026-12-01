@@ -3104,6 +3104,8 @@ async function mandarRespuesta(env, chat, {
         (_m, ..._r) => { const antes = String(_r[_r.length - 1]).slice(0, _r[_r.length - 2]).trimEnd();
           return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
       .replace(/\s*:\s+/g, ', ')
+    .replace(/\b(ya )?(le|se lo|se la) pas(amos|o) (todo )?al equipo y (enseguida|en un rato|apenas podamos) (charlamos|hablamos|te hablamos|lo charlamos)\b/gi, (m) => /^[A-ZÁÉÍÓÚ]/.test(m) ? 'Con esto ya tenemos todo' : 'con esto ya tenemos todo')
+    .replace(/\b(lo )?charlamos con el equipo\b/gi, (m) => /^[A-ZÁÉÍÓÚ]/.test(m) ? 'Lo charlamos' : 'lo charlamos')
       .replace(/\s+([,.!?])/g, '$1').replace(/^[,.!\s]+/, '').replace(/[ \t]{2,}/g, ' ').trim()
     ).filter((t) => t && !/^[,.!?\s]*$/.test(t));
   }
