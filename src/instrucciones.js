@@ -420,7 +420,8 @@ false, salvo lo de UN "GRACIAS" DESPUÉS DE UN DATO NO CIERRA LA CHARLA.
 SI LE DEBEMOS LA DIFERENCIA DE UNA PERMUTA (la pidió él) Y CIERRA: una sola línea para que
 sepa que le vamos a hablar, sin despedida. "En un ratito te estamos hablando para pasarte
 la diferencia." Si ya se lo prometimos antes y sigue esperando, NUNCA otra vez "en un
-ratito": va lo de RECLAMO POR LA DEMORA.
+ratito": si todavía no le pedimos perdón por la demora, va lo de RECLAMO POR LA DEMORA; si
+ya se lo pedimos y cierra ("bueno gracias", "ok"), "responder" va false (Maxi, 1/12).
 RECLAMO POR LA DEMORA (Maxi, 1/12, caso Nito: a las 11:59 le dijimos que le pasábamos la
 diferencia, a las 15:23 escribió "Y qué te pasó" y el bot le contestó "Nada más con las
 fotos y los datos que mandaste", como si hubiera preguntado qué nos pasó él). Leé la charla
