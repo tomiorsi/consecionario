@@ -3094,6 +3094,19 @@ async function mandarRespuesta(env, chat, {
      utiliza acá para hablar por teléfono, se usa solo el que cierra").
      También lo que sale a mano desde el panel. */
   partes = (partes ?? []).map((t) => String(t).replace(/[¿¡]/g, '').replace(/[ \t]{2,}/g, ' ').trim()).filter(Boolean);
+  /* EL BOT NO SE DESPIDE NUNCA (Maxi, 1/12, caso Nito: "Que tengas buenas noches!" a
+     las 15:26). Ni buen día, ni buenas tardes, ni buenas noches, ni hasta mañana, ni
+     buen fin de semana, ni nada de eso. Y sin dos puntos también en el primer mensaje
+     (antes el filtro de la cola dejaba pasar el primero). */
+  if (autor === 'ia') {
+    partes = partes.map((t) => /^\[(foto|video)\] /.test(t) ? t : t
+      .replace(/,?\s*\b(que (tengas|tengan|termines|terminen|pases|pasen)\b[^.!?\n]*|buen(os)? d[ií]as?|buenas (tardes|noches)|hasta (ma[ñn]ana|luego|pronto|la pr[oó]xima)|buen fin de semana|un gusto, hasta pronto)\b\s*[!.,]?/gi,
+        (_m, ..._r) => { const antes = String(_r[_r.length - 1]).slice(0, _r[_r.length - 2]).trimEnd();
+          return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
+      .replace(/\s*:\s+/g, ', ')
+      .replace(/\s+([,.!?])/g, '$1').replace(/^[,.!\s]+/, '').replace(/[ \t]{2,}/g, ' ').trim()
+    ).filter((t) => t && !/^[,.!?\s]*$/.test(t));
+  }
   /* NUNCA DOS VECES LO MISMO A LA MISMA PERSONA (Maxi, 16/11: "es la
      última vez que respondés dos veces lo mismo... lo tenés prohibido").
      Una parte igual (sin mayúsculas, signos ni espacios) a algo que ya le
