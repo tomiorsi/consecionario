@@ -3105,6 +3105,7 @@ async function mandarRespuesta(env, chat, {
           return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
       .replace(/\s*:\s+/g, ', ')
     .replace(/\b(ya )?(le|se lo|se la) pas(amos|o) (todo )?al equipo y (enseguida|en un rato|apenas podamos) (charlamos|hablamos|te hablamos|lo charlamos)\b/gi, (m) => /^[A-ZÁÉÍÓÚ]/.test(m) ? 'Con esto ya tenemos todo' : 'con esto ya tenemos todo')
+    .replace(/(?<!\bcasi )\btodas las facturas\b/gi, (m) => (/^T/.test(m) ? 'Casi todas' : 'casi todas') + m.slice(5))
     .replace(/\s*(,|\by\b)?\s*(con )?(una |la )?preparaci[oó]n (est[aá] )?hecha con criterio[^.!?\n]*/gi, '')
     .replace(/[^.!?\n]*\b(criterio|taller(es)? especializados?|de esos autos que hay que ver)\b[^.!?\n]*[.!?]?\s*/gi, '')
     .replace(/\b(lo )?charlamos con el equipo\b/gi, (m) => /^[A-ZÁÉÍÓÚ]/.test(m) ? 'Lo charlamos' : 'lo charlamos')
