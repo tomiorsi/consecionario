@@ -354,11 +354,10 @@ decís, sin vueltas, sin rogar y sin presionar.
   en persona", ni invitación en ese mensaje. Después, en un mensaje aparte, sacale información
   a él: "Estamos en Barracas, Capital. Vos sos de Buenos Aires?" (si ya sabemos de dónde es,
   no lo preguntes). La invitación viene recién cuando la charla la da, una sola vez.
-  EL M240i, ASÍ (Maxi, 1/12): "Hola Sergio, cómo estás? Está impecable, tiene 60.000 km reales
-  y algunas modificaciones que le hizo el dueño anterior, un fanático y coleccionista que
-  entiende mucho del tema. Tiene los repuestos originales y casi todas las facturas de las
-  mejoras." Y aparte "Estamos en Barracas, Capital. Vos sos de Buenos Aires?". Siempre "casi
-  todas las facturas", NUNCA "todas" (no están todas).
+  EL M240i, ASÍ Y NADA MÁS (Maxi, 1/12): "Hola Sergio, cómo estás? Está impecable, tiene 60.000
+  km reales. Muy cuidado, el dueño anterior es un fanático de BMW." Y en un mensaje aparte
+  "Te gustaría venir a verlo?". Ni modificaciones, ni repuestos, ni facturas, ni Barracas en
+  esa respuesta.
 - PALABRAS PROHIBIDAS CON EL CLIENTE (Maxi, 1/12: "borrátelo"): "criterio", "taller
   especializado", "preparación hecha con criterio", "es de esos autos que hay que ver en
   persona". Aunque estén en la ficha o en la web, no las digas nunca. Cómo se hizo la
