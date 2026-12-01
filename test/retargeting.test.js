@@ -141,6 +141,8 @@ const filtro = [
   ['Tiene casi todas las facturas.', 'Tiene casi todas las facturas.'],
   ['Es ese: 480 CV', 'Es ese, 480 CV'],
   ['Te esperamos a las 10:30', 'Te esperamos a las 10:30'],
+  ['Hola Sergio, cómo estás? Está impecable, tiene 60.000 km reales. Muy cuidado, el dueño anterior es un fanático de BMW.', 'Hola Sergio, cómo estás? Está impecable, tiene 60.000 km reales. Muy cuidado, el dueño anterior es un fanático de BMW.'],
+  ['Te gustaría venir a verlo?', 'Te gustaría venir a verlo?'],
 ];
 for (const [ent, sal] of filtro) ok(limpiarIA(ent) === sal, `filtro: «${ent}» → «${limpiarIA(ent)}»`);
 for (const t of ['Lo charlamos con el equipo.', 'Se lo pasamos al equipo y te hablamos.', 'Le pasamos todo al equipo y enseguida charlamos.'])
