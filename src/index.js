@@ -3100,7 +3100,7 @@ async function mandarRespuesta(env, chat, {
      (antes el filtro de la cola dejaba pasar el primero). */
   if (autor === 'ia') {
     partes = partes.map((t) => /^\[(foto|video)\] /.test(t) ? t : t
-      .replace(/,?\s*\b(que (tengas|tengan|termines|terminen|pases|pasen)\b[^.!?\n]*|buen(os)? d[ií]as?|buenas (tardes|noches)|hasta (ma[ñn]ana|luego|pronto|la pr[oó]xima)|buen fin de semana|un gusto, hasta pronto)\b\s*[!.,]?/gi,
+      .replace(/,?\s*\b((?<!\b(?:las?|los?|todo|todas?|todos) )que (tengas|tengan|termines|terminen|pases|pasen) (un |una |muy )?(buen|buena|buenas|buenos|lindo|linda|lindos|lindas|excelente|feliz|gran|bien)\b[^.!?\n]*|buen(os)? d[ií]as?|buenas (tardes|noches)|hasta (ma[ñn]ana|luego|pronto|la pr[oó]xima)|buen fin de semana|un gusto, hasta pronto)\b\s*[!.,]?/gi,
         (_m, ..._r) => { const antes = String(_r[_r.length - 1]).slice(0, _r[_r.length - 2]).trimEnd();
           return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
       .replace(/\s*:\s+/g, ', ')
