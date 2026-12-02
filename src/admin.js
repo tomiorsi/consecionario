@@ -305,6 +305,7 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 .estado--publicado{ color:#7ee39b; border-color:rgba(126,227,155,.4) }
 .estado--borrador{ color:#e3c97e; border-color:rgba(227,201,126,.4) }
 .estado--vendido{ color:rgba(var(--tinta),.45); border-color:var(--linea) }
+.estado--reservado{ color:#f0c83c; border-color:rgba(240,200,60,.4) }
 
 /* ── ficha de edición ── */
 .campos{ display:grid; gap:1.4rem 1.6rem; grid-template-columns:repeat(auto-fit,minmax(11rem,1fr)); margin-top:1.6rem }
@@ -1372,6 +1373,7 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
         <select name="estado">
           <option value="borrador">Borrador</option>
           <option value="publicado">Publicado</option>
+          <option value="reservado">Reservado</option>
           <option value="vendido">Vendido</option>
         </select></label>
       <label class="campo"><span class="rotulo">Marca</span>

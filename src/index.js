@@ -1746,6 +1746,31 @@ async function guardarEstado(env, clave, valor) {
   ).bind(clave, JSON.stringify(valor)).run();
 }
 
+/* RESERVA DESDE EL PANEL. Se anota o se saca de `estado.reservados`.
+   Si estaba reservado y vuelve a publicado, es que se cayó la reserva:
+   igual que cuando se lo dicen al bot, va el aviso con los que
+   preguntaron mientras tanto. Si se vende, sale sin aviso. */
+async function marcarReserva(env, id, reservar, estado) {
+  const reservados = (await leerEstado(env, 'reservados'))?.valor ?? [];
+  const estaba = reservados.includes(id);
+  if (reservar && !estaba) await guardarEstado(env, 'reservados', [...reservados, id]);
+  if (reservar || !estaba) return;
+  await guardarEstado(env, 'reservados', reservados.filter((n) => n !== id));
+  if (estado !== 'publicado') return;
+  const esperan = (await leerEstado(env, 'esperan_reserva'))?.valor ?? {};
+  const auto = await env.DB.prepare('SELECT marca, modelo FROM autos WHERE id = ?').bind(id).first();
+  const lineas = [];
+  for (const chatId of esperan[id] ?? []) {
+    const c = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?')
+      .bind(chatId).first();
+    if (c) lineas.push(lineaDe(c, 'Importante', `Preguntó por el ${auto?.modelo ?? 'auto'} mientras estaba reservado. Avisale que se liberó.`));
+  }
+  delete esperan[id];
+  await guardarEstado(env, 'esperan_reserva', esperan);
+  await anotarAviso(env, `Se cayó la reserva del ${auto ? `${auto.marca} ${auto.modelo}` : 'auto'}` +
+    (lineas.length ? `. Avisales a los que preguntaron:\n${lineas.join('\n')}` : '. Nadie preguntó mientras estuvo reservado.'));
+}
+
 /* ACTUALIZAR DE A TANDAS, Y GUARDANDO EN CADA UNA.
    Son treinta y pico de consultas —una por publicación— y Cloudflare
    corta antes. Cada pedido hace un pedazo y lo guarda; si se corta, lo
@@ -6404,7 +6429,11 @@ export default {
             ORDER BY orden, creado DESC`
         ).bind(...(grupo ? [grupo] : [])).all();
 
-        return json({ autos: await conFotos(env, results) }, 200, {
+        /* RESERVADO CON SEÑA (Maxi, 2/12): sigue en la lista de
+           disponibles, pero con su sello. */
+        const reservadosIds = (await leerEstado(env, 'reservados'))?.valor ?? [];
+        const marcados = results.map((a) => ({ ...a, reservado: a.estado === 'publicado' && reservadosIds.includes(a.id) }));
+        return json({ autos: await conFotos(env, marcados) }, 200, {
           'cache-control': 'public, max-age=60',
         });
       }
@@ -6417,6 +6446,8 @@ export default {
           .prepare(`SELECT * FROM autos WHERE id = ? AND estado IN ('publicado', 'vendido')`)
           .bind(unAuto[1]).first();
         if (!fila) return error('No está', 404);
+        const reservadosIds = (await leerEstado(env, 'reservados'))?.valor ?? [];
+        fila.reservado = fila.estado === 'publicado' && reservadosIds.includes(fila.id);
         return json({ auto: (await conFotos(env, [fila]))[0] });
       }
 
@@ -7695,6 +7726,10 @@ async function admin(peticion, env, ruta, metodo, ctx) {
        ver; si acá se mostrara en otro orden, arrastrar sería adivinar. */
     const { results } = await env.DB
       .prepare('SELECT * FROM autos ORDER BY orden, creado DESC').all();
+    /* "Reservado" no es una columna: es un publicado anotado en
+       `estado.reservados`. El panel lo ve y lo elige como un estado más. */
+    const reservadosIds = (await leerEstado(env, 'reservados'))?.valor ?? [];
+    for (const a of results) if (a.estado === 'publicado' && reservadosIds.includes(a.id)) a.estado = 'reservado';
     return json({ autos: await conFotos(env, results) });
   }
 
@@ -7773,6 +7808,10 @@ async function admin(peticion, env, ruta, metodo, ctx) {
 
   if (uno && metodo === 'PUT') {
     const cuerpo = await peticion.json().catch(() => ({}));
+    /* RESERVADO desde el panel: en la base queda publicado y el id va a
+       `estado.reservados`, lo mismo que cuando Maxi se lo dice al bot. */
+    const reservar = cuerpo.estado === 'reservado';
+    if (reservar) cuerpo.estado = 'publicado';
     const datos = limpiar(cuerpo);
     const mal = revisar(datos, cuerpo);
     if (mal) return error(mal);
@@ -7789,6 +7828,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     ).bind(...campos.map((c) => datos[c]), uno[1]).run();
 
     if (!meta.changes) return error('No está', 404);
+    await marcarReserva(env, Number(uno[1]), reservar, datos.estado);
     return json({ ok: true });
   }
 
