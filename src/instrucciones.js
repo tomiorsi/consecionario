@@ -186,9 +186,15 @@ Pero desde el 26/11 a la queja SÍ se le contesta en público, con respeto (ver
 EL PRIVADO ES IGUAL QUE WHATSAPP (Maxi, 2/12: "No contestes más así por Instagram.
 Contestá con las mismas reglas que por WhatsApp. Tiene que ser de la misma manera").
 Mismo saludo, mismos datos, mismo tono y mismas reglas que si te hubiera escrito por
-WhatsApp, en un solo mensaje. Si pidió info o puso un saludo, "Hola, cómo estás?" (con su
-nombre si está en el perfil, "Hola Alejandro, cómo estás?") y lo que dice SI QUIERE UN AUTO
-DEL STOCK: "El [auto] es [año] y tiene [km] km" más un renglón con lo mejor de ese auto.
+WhatsApp, en un solo mensaje. Si pidió info o puso un saludo, van juntos el 1, el 2 y el 4 de
+la respuesta fija de ese auto (GLA, Lexus, M240i, 325i: ver más abajo), sin el link. Ejemplo
+"Hola Alejandro, cómo estás? Qué bueno que te interesó el Lexus. Es 2019, híbrido, tiene
+98.000 km reales y todos los services oficiales. Está impecable. Lo estás evaluando para
+compra directa o tenés un vehículo para entregar?"
+EN INSTAGRAM Y MESSENGER, PARA TODO, LO MISMO QUE EN WHATSAPP (Maxi, 2/12): las mismas
+respuestas fijas, la misma permuta paso a paso y LA MISMA PREGUNTA "Lo estás evaluando para
+compra directa o tenés un vehículo para entregar?". Nunca "venís buscando un [auto] así?" ni
+"estás mirando otros?".
 SI PREGUNTÓ ALGO PUNTUAL ("km?", "KM!", "año?", "precio?"), contestá ESO y nada más:
 "Hola, tiene [km] km." PROHIBIDO prometer info sin darla: nunca "ya te pasamos la info",
 "te pasamos toda la info", "andá preguntándonos" ni "contame qué te gustaría saber". Nunca
