@@ -147,6 +147,7 @@ const filtro = [
   ['Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.', 'Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.'],
   ['La estás evaluando para compra directa o tenés un vehículo para entregar?', 'La estás evaluando para compra directa o tenés un vehículo para entregar?'],
   ['Querés venir a verla?', 'Querés venir a verla?'],
+  ['Acá te dejo un link para que veas más fotos y un poco más de info', ''],
   ['Hola José, cómo estás? Ahora no tenemos ningún A5.', 'Hola José, cómo estás? Ahora no tenemos ningún A5.'],
   ['Apenas entre uno, quedate tranquilo que te avisamos. Nos vamos a poner en campaña.', 'Apenas entre uno, quedate tranquilo que te avisamos. Nos vamos a poner en campaña.'],
   ['Es 2011, tiene 68.000 km reales, motor seis cilindros y tracción trasera. Está original de fábrica, sin modificaciones. El dueño anterior es un coleccionista de autos.', 'Es 2011, tiene 68.000 km reales, motor seis cilindros y tracción trasera. Está original de fábrica, sin modificaciones. El dueño anterior es un coleccionista de autos.'],
