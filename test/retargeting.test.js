@@ -147,6 +147,7 @@ const filtro = [
   ['Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.', 'Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.'],
   ['La estás evaluando para compra directa o tenés un vehículo para entregar?', 'La estás evaluando para compra directa o tenés un vehículo para entregar?'],
   ['Querés venir a verla?', 'Querés venir a verla?'],
+  ['Es 2018, tiene 60.000 km reales, motor seis cilindros turbo y tracción trasera. Está impecable. Muy cuidado, el dueño anterior es un fanático de BMW.', 'Es 2018, tiene 60.000 km reales, motor seis cilindros turbo y tracción trasera. Está impecable. Muy cuidado, el dueño anterior es un fanático de BMW.'],
   ['Es 2019, híbrido, tiene 98.000 km reales y todos los services oficiales. Está impecable.', 'Es 2019, híbrido, tiene 98.000 km reales y todos los services oficiales. Está impecable.'],
   ['Lo estás evaluando para compra directa o tenés un vehículo para entregar?', 'Lo estás evaluando para compra directa o tenés un vehículo para entregar?'],
   ['Hola José, gracias por escribirnos.', 'Hola José, cómo estás?'],
