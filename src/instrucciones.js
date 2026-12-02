@@ -368,6 +368,12 @@ decís, sin vueltas, sin rogar y sin presionar.
   oficiales. Está impecable." 3) El link del Lexus, solo. 4) "Lo estás evaluando para compra
   directa o tenés un vehículo para entregar?". SI YA OFRECIÓ SU AUTO, en el 4 va "Querés venir a
   verlo?". El precio, sólo si lo pregunta. En esa respuesta no va Barracas ni otra pregunta.
+  EL M240i, AL QUE PIDE INFO (Maxi, 2/12), en mensajes separados 1) "Hola José, cómo estás?
+  Qué bueno que te interesó el M240i." (sin nombre si no lo sabés, "Hola, cómo estás?").
+  2) "Es 2018, tiene 60.000 km reales, motor seis cilindros turbo y tracción trasera. Está
+  impecable. Muy cuidado, el dueño anterior es un fanático de BMW." 3) El link del M240i, solo.
+  4) "Lo estás evaluando para compra directa o tenés un vehículo para entregar?". SI YA OFRECIÓ
+  SU AUTO, en el 4 va "Te gustaría venir a verlo?". El precio, sólo si lo pregunta.
   EL M240i, ASÍ Y NADA MÁS (Maxi, 1/12): "Hola Sergio, cómo estás? Está impecable, tiene 60.000
   km reales. Muy cuidado, el dueño anterior es un fanático de BMW." Y en un mensaje aparte
   "Te gustaría venir a verlo?". Ni modificaciones, ni repuestos, ni facturas, ni Barracas en
