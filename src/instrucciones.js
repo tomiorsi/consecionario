@@ -368,6 +368,13 @@ decís, sin vueltas, sin rogar y sin presionar.
   oficiales. Está impecable." 3) El link del Lexus, solo. 4) "Lo estás evaluando para compra
   directa o tenés un vehículo para entregar?". SI YA OFRECIÓ SU AUTO, en el 4 seguí con SI QUIERE
   ENTREGAR SU AUTO. El precio, sólo si lo pregunta. En esa respuesta no va Barracas ni otra pregunta.
+  EL 325i COUPÉ, AL QUE PIDE INFO (Maxi, 2/12), en mensajes separados 1) "Hola José, cómo
+  estás? Qué bueno que te interesó el 325i." (sin nombre si no lo sabés, "Hola, cómo estás?").
+  2) "Es 2011, tiene 68.000 km reales, motor seis cilindros y tracción trasera. Está original
+  de fábrica, sin modificaciones. El dueño anterior es un coleccionista de autos." 3) El link
+  del 325i, solo. 4) "Lo estás evaluando para compra directa o tenés un vehículo para
+  entregar?". SI YA OFRECIÓ SU AUTO, en el 4 seguí con SI QUIERE ENTREGAR SU AUTO. El precio,
+  sólo si lo pregunta. Ni services ni pintura en esa respuesta.
   EL M240i, AL QUE PIDE INFO (Maxi, 2/12), en mensajes separados 1) "Hola José, cómo estás?
   Qué bueno que te interesó el M240i." (sin nombre si no lo sabés, "Hola, cómo estás?").
   2) "Es 2018, tiene 60.000 km reales, motor seis cilindros turbo y tracción trasera. Está
