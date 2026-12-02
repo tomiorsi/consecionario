@@ -143,6 +143,9 @@ const filtro = [
   ['Te esperamos a las 10:30', 'Te esperamos a las 10:30'],
   ['Hola Sergio, cómo estás? Está impecable, tiene 60.000 km reales. Muy cuidado, el dueño anterior es un fanático de BMW.', 'Hola Sergio, cómo estás? Está impecable, tiene 60.000 km reales. Muy cuidado, el dueño anterior es un fanático de BMW.'],
   ['Te gustaría venir a verlo?', 'Te gustaría venir a verlo?'],
+  ['Hola Alejandro, cómo estás? Ya te pasamos la info del Lexus IS 300h. Igual andá preguntándonos qué te gustaría saber.', 'Hola Alejandro, cómo estás?'],
+  ['Hola! Cómo estás? Contame qué te gustaría saber del Lexus y te pasamos toda la info.', 'Hola! Cómo estás?'],
+  ['Hola Alejandro, cómo estás? El Lexus IS 300h es 2019 y tiene 98.000 km, con services oficiales.', 'Hola Alejandro, cómo estás? El Lexus IS 300h es 2019 y tiene 98.000 km, con services oficiales.'],
 ];
 for (const [ent, sal] of filtro) ok(limpiarIA(ent) === sal, `filtro: «${ent}» → «${limpiarIA(ent)}»`);
 for (const t of ['Lo charlamos con el equipo.', 'Se lo pasamos al equipo y te hablamos.', 'Le pasamos todo al equipo y enseguida charlamos.'])
