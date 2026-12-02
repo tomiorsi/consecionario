@@ -359,7 +359,7 @@ decís, sin vueltas, sin rogar y sin presionar.
   LA GLA 200, ASÍ Y NADA MÁS (Maxi, 2/12). Al que pide info de la GLA, en mensajes separados
   1) "Hola José, cómo estás? Qué bueno que te interesó la GLA." (sin nombre si no lo sabés,
   "Hola, cómo estás?"). 2) "Es 2018, tiene 125.000 km y todos los services oficiales. Está
-  impecable." 3) El link de la GLA, solo. 4) "La estás evaluando para compra directa o tenés un
+  impecable. Conocemos al dueño anterior, la cuidó mucho." 3) El link de la GLA, solo. 4) "La estás evaluando para compra directa o tenés un
   vehículo para entregar?". SI YA OFRECIÓ SU AUTO, en el 4 va "Querés venir a verla?". El
   precio, sólo si lo pregunta. En esa respuesta no va Barracas ni otra pregunta.
   EL LEXUS IS 300h, IGUAL QUE LA GLA (Maxi, 2/12). Al que pide info del Lexus, en mensajes
