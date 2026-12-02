@@ -15,6 +15,7 @@ export function limpiarIA(t) {
     .replace(/[^.!?\n]*\b(el|al|del) equipo\b[^.!?\n]*[.!?]?\s*/gi, '')
     .replace(/[^.!?\n]*\b(ya )?(lo|la) (conoc[eé]s|viste)\b[^.!?\n]*\b(en persona|alguna vez)\b[^.!?\n]*[.!?]?\s*/gi, '')
     .replace(/[,!.]?\s*(muchas )?gracias por escribirnos\b[.!]?/gi, ', cómo estás?')
+    .replace(/[^.!?\n]*\b(te dejo|te paso|te mando) (un|el) link\b[^.!?\n]*[.!?]?\s*/gi, '')
     /* Instagram igual que WhatsApp (Maxi, 2/12): nada de prometer info sin darla. */
     .replace(/[^.!?\n]*\b(and[aá] pregunt[aá]ndonos|contame qu[eé] te gustar[ií]a saber|ya te pasamos (toda )?la info|te pasamos toda la info)\b[^.!?\n]*[.!?]?\s*/gi, '')
       .replace(/\s+([,.!?])/g, '$1').replace(/^[,.!\s]+/, '').replace(/[ \t]{2,}/g, ' ').trim();

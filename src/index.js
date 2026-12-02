@@ -3239,7 +3239,7 @@ async function mandarRespuesta(env, chat, {
       resto, autor, visto, humanoAntes);
   }
   if (autor === 'ia' && !link) {
-    try { await programarLinkYPregunta(env, chat); }
+    try { await programarLinkYPregunta(env, chat, textos); }
     catch (e) { console.error('No se pudo programar el link:', e?.message ?? e); }
   }
   return { partes: pasos.length };
@@ -3294,7 +3294,7 @@ async function yaSabemosSiEntrega(env, chatId) {
   });
 }
 
-async function programarLinkYPregunta(env, chat) {
+async function programarLinkYPregunta(env, chat, planeados = []) {
   if (!['whatsapp', 'instagram'].includes(chat.canal)) return;
   const conv = await env.DB.prepare('SELECT humano, nombre, nota FROM conversaciones WHERE id = ?').bind(chat.id).first();
   if (!conv || conv.humano) return;
@@ -3320,9 +3320,15 @@ async function programarLinkYPregunta(env, chat) {
   const nombre = null;
   const femenino = /\b(gla|camioneta|hilux|ranger|amarok|ecosport|tracker)\b/i.test(`${auto.modelo}`);
   const pasos = [{ texto: SITIO + enlaceDe(auto), espera: ESPERA_LINK_Y_PREGUNTA }];
-  pasos.push(await yaSabemosSiEntrega(env, chat.id)
-    ? { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }
-    : { texto: PREGUNTA_COMPRA_O_ENTREGA(nombre, femenino), espera: PAUSA_TRAS_EL_LINK });
+  /* LA PREGUNTA UNA SOLA VEZ (Maxi, 2/12, caso 3559-4526: salió antes y después del
+     link). Lo que esta misma respuesta tiene en la cola todavía no está en la base:
+     si ya la trae, después del link no va nada más. */
+  const yaLaTrae = planeados.some((t) => /compra directa|para entregar/i.test(String(t ?? '')));
+  if (!yaLaTrae) {
+    pasos.push(await yaSabemosSiEntrega(env, chat.id)
+      ? { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }
+      : { texto: PREGUNTA_COMPRA_O_ENTREGA(nombre, femenino), espera: PAUSA_TRAS_EL_LINK });
+  }
   const visto = (await env.DB.prepare(
     `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
   ).bind(chat.id).first())?.n ?? 0;
