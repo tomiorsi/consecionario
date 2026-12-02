@@ -117,15 +117,18 @@ function consultar(a) {
      interes en ESE auto, que es lo mas parecido a un pedido que hay:
      el mensaje pasa a pedir algo similar, y el boton lo dice. */
   const vendido = a.estado === 'vendido';
+  const reservado = !vendido && a.reservado;
 
   const texto = vendido
     ? 'Hola, vi el ' + nombre + ' en la web y ya está vendido. '
       + '¿Tienen alguna unidad parecida?'
-    : 'Hola, me interesa el ' + nombre + ' que vi en la web. ¿Sigue disponible?';
+    : reservado
+      ? 'Hola, vi el ' + nombre + ' reservado en la web. Si se libera, me avisan?'
+      : 'Hola, me interesa el ' + nombre + ' que vi en la web. ¿Sigue disponible?';
 
   return '<a class="consultar" target="_blank" rel="noopener" href="https://wa.me/'
     + WHATSAPP + '?text=' + encodeURIComponent(texto)
-    + '">' + (vendido ? 'Consultar por una similar' : 'Consultar por esta unidad') + '</a>';
+    + '">' + (vendido ? 'Consultar por una similar' : reservado ? 'Avisame si se libera' : 'Consultar por esta unidad') + '</a>';
 }
 
 /* ── filtros ─────────────────────────────────────────────────────
@@ -186,13 +189,15 @@ function pintarGrilla() {
        hay que saber de esa tarjeta, antes que el modelo y antes que el
        precio: si se lee despues, ya se ilusionó. */
     const sello = a.estado === 'vendido'
-      ? '<span class="sello-vendido" aria-hidden="true">Vendido</span>' : '';
+      ? '<span class="sello-vendido" aria-hidden="true">Vendido</span>'
+      : a.reservado ? '<span class="sello-vendido sello-reservado" aria-hidden="true">Reservado</span>' : '';
     const ficha = [a.anio, a.km !== null ? conPuntos(a.km) + ' km' : null, a.motor]
       .filter(Boolean).join(' · ');
 
     return '<article class="auto' + (a.estado === 'vendido' ? ' es-vendido' : '') +
       '" data-id="' + a.id + '" role="button" tabindex="0"' +
-      (a.estado === 'vendido' ? ' aria-label="' + escapar(a.marca + ' ' + a.modelo) + ' — vendido"' : '') + '>' +
+      (a.estado === 'vendido' ? ' aria-label="' + escapar(a.marca + ' ' + a.modelo) + ' — vendido"'
+        : a.reservado ? ' aria-label="' + escapar(a.marca + ' ' + a.modelo) + ' — reservado"' : '') + '>' +
       '<div class="lente">' + foto + sello + '</div>' +
       '<div class="cuerpo">' +
         '<h2>' + escapar(a.marca) + ' ' + escapar(a.modelo) + '</h2>' +
@@ -266,7 +271,8 @@ function abrir(a, navegar = true) {
           '<img id="fotoGrande" src="/fotos/' + a.fotos[0].clave +
             '-1600.webp" alt="' + escapar(a.marca + ' ' + a.modelo) + '">' +
           (a.estado === 'vendido'
-            ? '<span class="sello-vendido" aria-hidden="true">Vendido</span>' : '') +
+            ? '<span class="sello-vendido" aria-hidden="true">Vendido</span>'
+            : a.reservado ? '<span class="sello-vendido sello-reservado" aria-hidden="true">Reservado</span>' : '') +
           flechas + volver +
         '</div>' +
         (a.fotos.length > 1
