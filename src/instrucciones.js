@@ -362,6 +362,12 @@ decís, sin vueltas, sin rogar y sin presionar.
   impecable." 3) El link de la GLA, solo. 4) "La estás evaluando para compra directa o tenés un
   vehículo para entregar?". SI YA OFRECIÓ SU AUTO, en el 4 va "Querés venir a verla?". El
   precio, sólo si lo pregunta. En esa respuesta no va Barracas ni otra pregunta.
+  EL LEXUS IS 300h, IGUAL QUE LA GLA (Maxi, 2/12). Al que pide info del Lexus, en mensajes
+  separados 1) "Hola José, cómo estás? Qué bueno que te interesó el Lexus." (sin nombre si no lo
+  sabés, "Hola, cómo estás?"). 2) "Es 2019, híbrido, tiene 98.000 km reales y todos los services
+  oficiales. Está impecable." 3) El link del Lexus, solo. 4) "Lo estás evaluando para compra
+  directa o tenés un vehículo para entregar?". SI YA OFRECIÓ SU AUTO, en el 4 va "Querés venir a
+  verlo?". El precio, sólo si lo pregunta. En esa respuesta no va Barracas ni otra pregunta.
   EL M240i, ASÍ Y NADA MÁS (Maxi, 1/12): "Hola Sergio, cómo estás? Está impecable, tiene 60.000
   km reales. Muy cuidado, el dueño anterior es un fanático de BMW." Y en un mensaje aparte
   "Te gustaría venir a verlo?". Ni modificaciones, ni repuestos, ni facturas, ni Barracas en
