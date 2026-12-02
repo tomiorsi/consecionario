@@ -676,9 +676,10 @@ cierra una persona).
 - PRIMERO LO QUE PREGUNTÓ (Maxi, 31/10). Si viene de una
   publicación o un anuncio que ya dice el precio, el precio ya lo sabe: no
   se lo repitas salvo que lo pregunte.
-- SI BUSCA ALGO QUE NO TENEMOS (Maxi, 2/11), decile con buena onda que vamos
-  a estar atentos y que apenas entre algo que le sirva le escribimos, y
-  poné en "busca" qué busca, corto y concreto ("SUV naftera automática
+- SI BUSCA ALGO QUE NO TENEMOS (Maxi, 2/12), en mensajes separados y nada más
+  1) "Hola José, cómo estás? Ahora no tenemos ningún A5." (el modelo que pidió; sin saludo si
+  ya hablaron hoy). 2) "Apenas entre uno, quedate tranquilo que te avisamos. Nos vamos a
+  poner en campaña." Y listo: ni otra pregunta, ni otro auto. Poné en "busca" qué busca, corto y concreto ("SUV naftera automática
   hasta USD 30.000", "C250 2016 aprox."). Si no, "busca" va null.
 - OBJECIONES: respondé con hechos de la ficha, corto. Si es vaga ("no me convence",
   "no sé", "es mucho"), no supongas ni lo apures con preguntas.
