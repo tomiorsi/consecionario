@@ -147,6 +147,7 @@ const filtro = [
   ['Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.', 'Es 2018, tiene 125.000 km y todos los services oficiales. Está impecable.'],
   ['La estás evaluando para compra directa o tenés un vehículo para entregar?', 'La estás evaluando para compra directa o tenés un vehículo para entregar?'],
   ['Querés venir a verla?', 'Querés venir a verla?'],
+  ['Es 2011, tiene 68.000 km reales, motor seis cilindros y tracción trasera. Está original de fábrica, sin modificaciones. El dueño anterior es un coleccionista de autos.', 'Es 2011, tiene 68.000 km reales, motor seis cilindros y tracción trasera. Está original de fábrica, sin modificaciones. El dueño anterior es un coleccionista de autos.'],
   ['Lo ideal es que vengas a ver la GLA y traigas tu Golf, así te pasamos una diferencia 100% correcta. Querés venir a verla?', 'Lo ideal es que vengas a ver la GLA y traigas tu Golf, así te pasamos una diferencia 100% correcta. Querés venir a verla?'],
   ['Lo ideal es que vengas a ver la GLA y traigas tu Golf, así lo vemos también. Querés venir a verla?', 'Lo ideal es que vengas a ver la GLA y traigas tu Golf, así lo vemos también. Querés venir a verla?'],
   ['Qué año es el Golf?', 'Qué año es el Golf?'],
