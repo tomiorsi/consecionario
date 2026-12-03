@@ -4584,7 +4584,7 @@ async function etiquetasPendientes(env) {
     ...sacar, ...((await leerEstado(env, 'importantes_sacados'))?.valor ?? [])]);
   const vistos = new Set();
   const quitar = [...fueraDeImportante]
-    .filter((id) => porId.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`))
+    .filter((id) => porId.has(id) && !fuera.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`))
     .map((id) => ({ id, tel: soloDigitos(porId.get(id).externo_id), etiqueta: ETIQUETA_IMPORTANTE, accion: 'sacar' }));
   return quitar.concat(quiero.filter(([id, e]) => !(e === ETIQUETA_IMPORTANTE && fueraDeImportante.has(id))).filter(([id, e]) => {
     const clave = `${id}|${e}`;
