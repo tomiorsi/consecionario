@@ -40,3 +40,11 @@ Lo que sigue fue **declarado ante Meta** (revisión de la app "Manna Selected Hu
 - Los audios se pasan a texto con **Whisper en Workers AI**, o sea dentro de Cloudflare (`transcribirAudios` en `src/index.js`). El modelo se llama `@cf/openai/whisper-large-v3-turbo` y el nombre confunde: son los pesos abiertos de Whisper corriendo en Cloudflare, no la API de OpenAI. El audio no sale de Cloudflare y no se guarda —queda sólo la transcripción—, por eso no agrega un proveedor a la lista del punto 1. Si algún día se cambia por el de OpenAI, eso **sí** es un proveedor nuevo y va primero a `/privacidad/` y a Meta.
 
 Si cambia cualquiera de estos compromisos, se actualizan los tres lugares (este archivo, `/privacidad/` y Meta) el mismo día, y se cambia la fecha de "Última actualización" de la política.
+
+## Uso de D1 — NO ROMPER (3/12/2026)
+
+Cloudflare avisó que D1 estaba por llegar al límite de uso. Se arregló así, y no se toca:
+
+- **El índice `mensajes_ultimo_por_direccion`** (`esquema/014-indice-ultimo-mensaje.sql`) no se borra, y la consulta del último mensaje entrante de "Importante" en `src/index.js` no se cambia sin mirar antes `EXPLAIN QUERY PLAN`. Sin el índice leía más de 4 millones de filas por día.
+- **Buscar un chat por teléfono, siempre con `chatsPorTelefono`** en `src/index.js`. Nunca un `externo_id LIKE '%…'` suelto: lee toda la tabla cada vez.
+- **Toda consulta nueva que corra sola** (cron, alarma, tablero del panel) tiene que usar un índice. Se revisa con `npx wrangler d1 insights manna-autos --sort-by=reads` después de publicar.

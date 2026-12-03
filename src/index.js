@@ -3681,6 +3681,29 @@ const PARA_TASAR = 'Para tasar';
 
 const soloDigitos = (n) => String(n ?? '').replace(/\D/g, '');
 
+/* ⚠️ BUSCAR UN CHAT POR TELÉFONO: SIEMPRE CON ESTA FUNCIÓN. NO TOCAR (3/12/2026).
+   Cloudflare avisó que D1 estaba por pasar el límite de uso, y una de las
+   causas era esto: `externo_id LIKE '%1176774237'` no puede usar ningún
+   índice (empieza con %) y lee TODA la tabla de conversaciones cada vez.
+   El tablero del panel lo corre por cada aviso: ~470.000 filas por día.
+
+   En WhatsApp el externo_id es siempre 549 + los 10 dígitos (13 en total,
+   revisado en la base el 3/12). Con 10 dígitos se busca el número exacto,
+   que usa el índice conversaciones_por_externo y lee una fila. Sólo si hay
+   menos dígitos (los "últimos cuatro" que dicta Maxi) se usa el LIKE, que
+   es raro y aceptable.
+
+   NO volver a escribir `externo_id LIKE` suelto en el código: pasarlo por acá. */
+async function chatsPorTelefono(env, telefono, columnas = 'id', extra = '') {
+  const d = soloDigitos(telefono).slice(-10);
+  const { results } = d.length === 10
+    ? await env.DB.prepare(`SELECT ${columnas} FROM conversaciones WHERE externo_id IN (?, ?) ${extra}`)
+      .bind(`549${d}`, `54${d}`).all()
+    : await env.DB.prepare(`SELECT ${columnas} FROM conversaciones WHERE externo_id LIKE ? ${extra}`)
+      .bind(`%${d}`).all();
+  return results ?? [];
+}
+
 function esElJefe(env, chat) {
   const jefe = soloDigitos(env.SUPERVISOR_WHATSAPP);
   return Boolean(jefe && chat?.canal === 'whatsapp' && soloDigitos(chat.externo_id) === jefe);
@@ -3986,10 +4009,7 @@ Qué hacer con lo que escribió:
      Si hay más de un chat que termina igual, no se toca ninguno y se le
      avisa: mejor preguntar que callar a quien no era. */
   for (const cuatro of (dato.ya_compraron ?? []).map((d) => soloDigitos(d).slice(-10)).filter((d) => d.length >= 4)) {
-    const { results: chats } = await env.DB.prepare(
-      `SELECT id, canal, externo_id, nombre FROM conversaciones
-        WHERE canal = 'whatsapp' AND externo_id LIKE ?`
-    ).bind(`%${cuatro}`).all();
+    const chats = await chatsPorTelefono(env, cuatro, 'id, canal, externo_id, nombre', "AND canal = 'whatsapp'");
     if (chats?.length === 1) {
       await env.DB.prepare(
         `UPDATE conversaciones SET humano = 1, nota = 'Ya compró: el bot no le habla' WHERE id = ?`
@@ -4069,9 +4089,7 @@ Qué hacer con lo que escribió:
   for (const r of dato.resultados ?? []) {
     const digitos = soloDigitos(r.quien).slice(-10);
     const { results: candidatos } = digitos.length >= 4
-      ? await env.DB.prepare(
-        `SELECT id, canal, externo_id, nombre, etapa, nota FROM conversaciones
-          WHERE canal = 'whatsapp' AND externo_id LIKE ?`).bind(`%${digitos}`).all()
+      ? { results: await chatsPorTelefono(env, digitos, 'id, canal, externo_id, nombre, etapa, nota', "AND canal = 'whatsapp'") }
       : await env.DB.prepare(
         `SELECT id, canal, externo_id, nombre, etapa, nota FROM conversaciones
           WHERE nombre LIKE ? AND ultimo > datetime('now','-60 days') AND id != ?`)
@@ -4118,7 +4136,7 @@ Qué hacer con lo que escribió:
     if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(v.visita ?? '')) continue;
     const digitos = soloDigitos(v.quien).slice(-10);
     const { results: cs } = digitos.length >= 4
-      ? await env.DB.prepare(`SELECT id, canal, externo_id, nombre FROM conversaciones WHERE externo_id LIKE ?`).bind(`%${digitos}`).all()
+      ? { results: await chatsPorTelefono(env, digitos, 'id, canal, externo_id, nombre') }
       : await env.DB.prepare(`SELECT id, canal, externo_id, nombre FROM conversaciones WHERE nombre LIKE ? AND id != ?`)
         .bind(`%${String(v.quien).trim()}%`, conversacionId).all();
     if (cs?.length === 1) await agendarVisita(env, cs[0], { visita: v.visita, auto: v.auto, aConfirmar: true, avisar: false });
@@ -4578,6 +4596,15 @@ async function etiquetasPendientes(env) {
   const sacar = [];
   const enLista = lista.filter((id) => porId.has(id)).slice(0, 90);
   if (enLista.length) {
+    /* ⚠️ NO TOCAR ESTA CONSULTA NI SACAR SU ÍNDICE (3/12/2026). Corre sola cada
+       pocos minutos y, sin el índice mensajes_ultimo_por_direccion
+       (esquema/014-indice-ultimo-mensaje.sql), leía ~25.000 filas por vez:
+       más de 4 millones por día, casi todo el uso de D1, y Cloudflare avisó
+       que estábamos por pasar el límite. Con el índice lee ~600.
+       Si se cambia el WHERE (otra columna, otro orden, sacar direccion), el
+       índice deja de servir y vuelve el problema. Antes de cambiarla, mirar
+       el plan con: npx wrangler d1 execute manna-autos --remote --command
+       "EXPLAIN QUERY PLAN <la consulta>" y que diga USING INDEX. */
     const { results: ultimos } = await env.DB.prepare(
       `SELECT m.conversacion_id AS id, m.texto FROM mensajes m
         WHERE m.conversacion_id IN (${enLista.map(() => '?').join(',')}) AND m.direccion = 'entrante'
@@ -7298,8 +7325,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     if ((!c?.chat && digitos.length < 8) || !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(c?.visita ?? '')) return error('Faltan datos');
     const { results: cs } = c?.chat
       ? await env.DB.prepare(`SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?`).bind(Number(c.chat)).all()
-      : await env.DB.prepare(
-        `SELECT id, canal, externo_id, nombre FROM conversaciones WHERE externo_id LIKE ?`).bind(`%${digitos}`).all();
+      : { results: await chatsPorTelefono(env, digitos, 'id, canal, externo_id, nombre') };
     if (cs?.length !== 1) return error(cs?.length ? 'Hay varios con ese número' : 'No encontré ese número', 404);
     await agendarVisita(env, cs[0], { visita: c.visita, auto: texto(c?.auto, 120), condiciones: texto(c?.condiciones, 300),
       nombre: texto(c?.nombre, 60) || null, aConfirmar: c?.aConfirmar === true, avisar: false, claves: clavesDeVisita(c?.claves) });
@@ -7353,7 +7379,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
         const dig = soloDigitos((a.texto.match(/\+54 9 [\d -]{8,14}\d/) ?? [''])[0]).slice(-10);
         const usu = (a.texto.match(/@([\w.]{3,})/) ?? [])[1];
         const ct = dig.length >= 8
-          ? await env.DB.prepare('SELECT id FROM conversaciones WHERE externo_id LIKE ? LIMIT 1').bind(`%${dig}`).first()
+          ? (await chatsPorTelefono(env, dig, 'id', 'LIMIT 1'))[0] ?? null
           : usu ? await env.DB.prepare('SELECT id FROM conversaciones WHERE nombre = ? LIMIT 1').bind(usu).first() : null;
         if (!ct) return a;
         const { results: delEquipo } = await env.DB.prepare(
@@ -7368,7 +7394,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
       const digitos = soloDigitos((a.texto.match(/\+54 9 [\d -]{8,14}\d/) ?? [''])[0]).slice(-10);
       const usuario = (a.texto.match(/@([\w.]{3,})/) ?? [])[1];
       const c = digitos.length >= 8
-        ? await env.DB.prepare('SELECT id FROM conversaciones WHERE externo_id LIKE ? LIMIT 1').bind(`%${digitos}`).first()
+        ? (await chatsPorTelefono(env, digitos, 'id', 'LIMIT 1'))[0] ?? null
         : usuario ? await env.DB.prepare('SELECT id FROM conversaciones WHERE nombre = ? LIMIT 1').bind(usuario).first() : null;
       if (!c) return a;
       if (esTarea) {
