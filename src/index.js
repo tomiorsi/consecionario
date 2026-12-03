@@ -4480,6 +4480,96 @@ async function avisarEsperadoAMaxi(env, chat, e) {
   await anotarAviso(env, `ATENCIÓN: escribió ${e.nota ? e.nota.split('.')[0] : 'el cliente que esperabas'} por ${chat.canal}\n${quien}\nLo sigo con la charla de antes.`);
 }
 
+/* LAS ETIQUETAS DE WHATSAPP, SOLAS (Maxi, 3/12: "Importantes, visitas posibles,
+   consignaciones posibles. Me lo tenés que etiquetar vos. Automático... no importa
+   la hora que sea"). Meta no deja poner etiquetas desde el sistema, así que las pone
+   la pestaña de WhatsApp Web de Maxi: la pestaña puente del panel (/admin/etiquetas)
+   le pasa cada dos minutos a quién etiquetar y WhatsApp le devuelve lo que puso. Cada
+   etiqueta sale UNA vez por chat: si Maxi la saca a mano, no vuelve. */
+const ETIQUETA_IMPORTANTE = 'Importante';
+const ETIQUETA_VISITA = 'Visita posible';
+const ETIQUETA_CONSIGNACION = 'Consignaciones Posibles';
+const PUENTE_ETIQUETAS = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Etiquetas · arrancando</title>
+<style>body{font:15px system-ui,sans-serif;background:#0b0c10;color:#eee;margin:24px}h1{font-size:18px}
+#estado{margin:12px 0;font-weight:600}#log{font:12px ui-monospace,monospace;color:#aaa;white-space:pre-wrap}</style></head>
+<body><h1>Etiquetas de WhatsApp, solas</h1>
+<p>Dejá esta pestaña abierta. Cada dos minutos le pasa a tu WhatsApp a quién poner en Importante, Visita posible o Consignaciones Posibles.</p>
+<div id="estado">Arrancando…</div><div id="log"></div>
+<script>
+const WA = 'https://web.whatsapp.com';
+const estado = document.getElementById('estado'), log = document.getElementById('log');
+let respondio = Date.now(), latido = 0;
+const anotar = (t) => { log.textContent = new Date().toLocaleTimeString('es-AR') + '  ' + t + '\\n' + log.textContent.slice(0, 4000); };
+const parado = (t) => { estado.textContent = t; document.title = '⚠ Etiquetas paradas'; };
+async function vuelta() {
+  const wa = window.opener;
+  if (!wa || wa.closed) return parado('Esta pestaña tiene que abrirse desde WhatsApp Web. Avisale a Claude.');
+  let items;
+  try {
+    const r = await fetch('/api/admin/etiquetas/pendientes', { cache: 'no-store' });
+    if (!r.ok) return parado(r.status === 401 ? 'Se cerró la sesión del panel: entrá al panel de nuevo.' : 'El panel no respondió (' + r.status + ').');
+    items = (await r.json()).items || [];
+  } catch (e) { return parado('Sin conexión con el panel.'); }
+  wa.postMessage({ tipo: 'manna-etiquetas', items }, WA);
+  if (Date.now() - respondio > 5 * 60 * 1000) parado('WhatsApp no contesta (se recargó la pestaña de WhatsApp). Avisale a Claude.');
+}
+window.addEventListener('message', async (e) => {
+  if (e.origin !== WA || !e.data || e.data.tipo !== 'manna-etiquetas-ok') return;
+  respondio = Date.now();
+  const hechas = e.data.hechas || [], fallas = e.data.fallas || [];
+  estado.textContent = 'Andando. Última vuelta ' + new Date().toLocaleTimeString('es-AR');
+  document.title = 'Etiquetas · andando';
+  for (const h of hechas) if (h.nueva) anotar(h.etiqueta + '  ' + h.tel);
+  for (const f of fallas) anotar('No pude: ' + f.etiqueta + '  ' + f.tel + ' (' + f.motivo + ')');
+  if (hechas.length || fallas.length) {
+    await fetch('/api/admin/etiquetas/puestas', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ hechas, fallas }) }).catch(() => {});
+  } else if (Date.now() - latido > 15 * 60 * 1000) {
+    latido = Date.now();
+    await fetch('/api/admin/etiquetas/puestas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+  }
+});
+vuelta();
+setInterval(vuelta, 2 * 60 * 1000);
+</script></body></html>`;
+async function etiquetasPendientes(env) {
+  const puestas = new Set((await leerEstado(env, 'etiquetas_puestas'))?.valor ?? []);
+  const jefe = await chatDelJefe(env);
+  const fuera = new Set([COLO_CHAT, jefe?.id].filter(Boolean));
+  /* Sólo charlas con movimiento en los últimos 3 días (las viejas ya las vio Maxi);
+     las visitas que vienen, siempre. */
+  const { results: recientes } = await env.DB.prepare(
+    `SELECT id, externo_id, tipo FROM conversaciones
+      WHERE canal = 'whatsapp' AND ultimo >= datetime('now', '-3 days')`
+  ).all();
+  const porId = new Map((recientes ?? []).map((c) => [c.id, c]));
+  const quiero = [];
+  for (const id of (await leerEstado(env, 'importantes'))?.valor ?? []) {
+    if (porId.has(id)) quiero.push([id, ETIQUETA_IMPORTANTE]);
+  }
+  for (const c of recientes ?? []) if (c.tipo === 'vendedor') quiero.push([c.id, ETIQUETA_CONSIGNACION]);
+  const hoy = diaDeBsAs();
+  for (const v of (await leerEstado(env, 'agenda'))?.valor ?? []) {
+    if (!v?.chat || String(v.visita ?? '').slice(0, 10) < hoy) continue;
+    if (!porId.has(v.chat)) {
+      const c = await env.DB.prepare(
+        `SELECT id, externo_id, tipo FROM conversaciones WHERE id = ? AND canal = 'whatsapp'`
+      ).bind(v.chat).first();
+      if (!c) continue;
+      porId.set(c.id, c);
+    }
+    quiero.push([v.chat, ETIQUETA_VISITA]);
+  }
+  const vistos = new Set();
+  return quiero.filter(([id, e]) => {
+    const clave = `${id}|${e}`;
+    if (fuera.has(id) || puestas.has(clave) || vistos.has(clave)) return false;
+    vistos.add(clave);
+    return true;
+  }).map(([id, etiqueta]) => ({ id, tel: soloDigitos(porId.get(id).externo_id), etiqueta }));
+}
+
 /* UNA OFERTA VA A IMPORTANTE EN EL MOMENTO (Maxi, 30/11: "Gracias por la oferta,
    Carlos. Dejame que se lo paso al equipo y lo charlamos. Lo ponés en importante").
    Sin fotos de por medio. Si Maxi lo sacó a mano, no vuelve a entrar. */
@@ -6346,6 +6436,15 @@ export default {
         );
       }
 
+      /* LA PESTAÑA PUENTE DE LAS ETIQUETAS (3/12). La abre la pestaña de WhatsApp
+         Web de Maxi y se queda abierta: cada dos minutos le pasa a WhatsApp a quién
+         etiquetar. WhatsApp Web no deja pedirle nada al panel por su cuenta. */
+      if (ruta === '/admin/etiquetas') {
+        return new Response(PUENTE_ETIQUETAS, {
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' },
+        });
+      }
+
       /* ── EL PANEL ─────────────────────────────────────────────── */
       if (ruta === '/admin') {
         const falta = pedirClave(env);
@@ -7032,6 +7131,25 @@ async function admin(peticion, env, ruta, metodo, ctx) {
       await guardarEstado(env, 'esperados', nueva);
       return json({ esperados: nueva });
     }
+  }
+
+  /* LAS ETIQUETAS SOLAS (3/12): lo que falta etiquetar en el WhatsApp de Maxi, y
+     lo que la pestaña de WhatsApp ya puso. */
+  if (ruta === '/api/admin/etiquetas/pendientes' && metodo === 'GET') {
+    return json({ items: await etiquetasPendientes(env) });
+  }
+  if (ruta === '/api/admin/etiquetas/puestas' && metodo === 'POST') {
+    const cuerpo = await peticion.json().catch(() => ({}));
+    const validas = new Set([ETIQUETA_IMPORTANTE, ETIQUETA_VISITA, ETIQUETA_CONSIGNACION]);
+    const nuevas = (cuerpo.hechas ?? [])
+      .filter((h) => Number.isInteger(Number(h?.id)) && validas.has(h?.etiqueta))
+      .map((h) => `${Number(h.id)}|${h.etiqueta}`);
+    if (nuevas.length) {
+      const antes = (await leerEstado(env, 'etiquetas_puestas'))?.valor ?? [];
+      await guardarEstado(env, 'etiquetas_puestas', [...new Set([...antes, ...nuevas])].slice(-3000));
+    }
+    await guardarEstado(env, 'etiquetas_latido', { cuando: new Date().toISOString(), fallas: (cuerpo.fallas ?? []).slice(0, 20) });
+    return json({ ok: true, guardadas: nuevas.length });
   }
 
   /* LOS IMPORTANTES DE MAXI (18/11): la lista fija de chats que van en IMPORTANTE.
