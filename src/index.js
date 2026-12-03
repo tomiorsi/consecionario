@@ -4511,7 +4511,7 @@ async function vuelta() {
     if (!r.ok) return parado(r.status === 401 ? 'Se cerró la sesión del panel: entrá al panel de nuevo.' : 'El panel no respondió (' + r.status + ').');
     items = (await r.json()).items || [];
   } catch (e) { return parado('Sin conexión con el panel.'); }
-  wa.postMessage({ tipo: 'manna-etiquetas', items }, WA);
+  wa.postMessage({ tipo: 'manna-etiquetas-v2', items }, WA);
   if (Date.now() - respondio > 5 * 60 * 1000) parado('WhatsApp no contesta (se recargó la pestaña de WhatsApp). Avisale a Claude.');
 }
 window.addEventListener('message', async (e) => {
