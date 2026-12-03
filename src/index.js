@@ -3127,6 +3127,16 @@ async function mandarRespuesta(env, chat, {
   if (autor === 'ia') {
     partes = partes.map((t) => /^\[(foto|video)\] /.test(t) ? t : limpiarIA(t)
     ).filter((t) => t && !/^[,.!?\s]*$/.test(t));
+    /* "CON ESTO YA TENEMOS TODO." ES LO ÚLTIMO (Maxi, 3/12, Sergio …2339: después
+       salió "Cuándo pensás viajar a Buenos Aires?" y sobraba, "la conversación
+       terminaba perfecto antes de esa pregunta"). Nada después, ni en el mismo
+       mensaje ni en los siguientes. */
+    const cierra = partes.findIndex((t) => /con esto ya tenemos todo/i.test(t));
+    if (cierra >= 0) {
+      const t = partes[cierra];
+      const fin = t.search(/con esto ya tenemos todo/i);
+      partes = [...partes.slice(0, cierra), (t.slice(0, fin) + 'Con esto ya tenemos todo.').trim()];
+    }
   }
   /* NUNCA DOS VECES LO MISMO A LA MISMA PERSONA (Maxi, 16/11: "es la
      última vez que respondés dos veces lo mismo... lo tenés prohibido").
