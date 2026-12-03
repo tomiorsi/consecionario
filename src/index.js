@@ -3233,6 +3233,24 @@ async function mandarRespuesta(env, chat, {
     aWhatsapp && chat.canal !== 'whatsapp' ? A_WHATSAPP : null,
   ].filter(Boolean);
 
+  /* LA PREGUNTA VA DESPUÉS DEL LINK (Maxi, 3/12: "La pregunta, si lo estás
+     pensando para compra directa o tenés un vehículo para entregar, va después
+     del link. Lo último tiene que ser la pregunta porque es como el call to
+     action"). Si el link sale más tarde (a los 4 minutos), la pregunta se saca
+     de esta respuesta y sale después del link, con las mismas palabras. */
+  let preguntaParaDespues = null;
+  const autoDelLink = autor === 'ia' && !link ? await autoParaLinkYPregunta(env, chat, partes[0] ?? '') : null;
+  if (autoDelLink) {
+    const esLaPregunta = /[^.!?\n]*(compra directa|para entregar)[^?]*\?/i;
+    const conPregunta = partes.findIndex((t) => esLaPregunta.test(t));
+    if (conPregunta >= 0) {
+      const sin = partes.map((t, n) => n === conPregunta ? t.replace(esLaPregunta, '').trim() : t).filter(Boolean);
+      if (sin.length) {
+        preguntaParaDespues = partes[conPregunta].match(esLaPregunta)[0].trim();
+        partes = sin;
+      }
+    }
+  }
   /* El plan: qué sale y cuánto se espera ANTES de cada cosa. */
   const textos = armarTextos(partes, fijos);
   const pasos = textos.map((texto, n) => ({
@@ -3263,8 +3281,8 @@ async function mandarRespuesta(env, chat, {
     await cola.encolar({ id: chat.id, canal: chat.canal, externo_id: chat.externo_id },
       resto, autor, visto, humanoAntes);
   }
-  if (autor === 'ia' && !link) {
-    try { await programarLinkYPregunta(env, chat, textos); }
+  if (autoDelLink) {
+    try { await programarLinkYPregunta(env, chat, autoDelLink, textos, preguntaParaDespues); }
     catch (e) { console.error('No se pudo programar el link:', e?.message ?? e); }
   }
   return { partes: pasos.length };
@@ -3287,12 +3305,12 @@ export function esQuejaDePrecio(texto) {
 const PREGUNTA_COMPRA_O_ENTREGA = (nombre, femenino) =>
   `${nombre ? `${nombre}, l` : 'L'}${femenino ? 'a' : 'o'} estás evaluando para compra directa o tenés un vehículo para entregar?`;
 
-async function autoNombradoEnLaCharla(env, chatId) {
+async function autoNombradoEnLaCharla(env, chatId, loQueVaASalir = '') {
   const { results: dichos } = await env.DB.prepare(
     `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente' AND autor = 'ia'
       ORDER BY creado DESC, id DESC LIMIT 4`
   ).bind(chatId).all();
-  const charla = (dichos ?? []).map((m) => String(m.texto ?? '')).join(' ').toLowerCase();
+  const charla = [loQueVaASalir, ...(dichos ?? []).map((m) => String(m.texto ?? ''))].join(' ').toLowerCase();
   const { results: autos } = await env.DB.prepare(
     `SELECT id, marca, modelo, anio FROM autos WHERE estado = 'publicado'`
   ).all();
@@ -3319,26 +3337,31 @@ async function yaSabemosSiEntrega(env, chatId) {
   });
 }
 
-async function programarLinkYPregunta(env, chat, planeados = []) {
-  if (!['whatsapp', 'instagram'].includes(chat.canal)) return;
-  const conv = await env.DB.prepare('SELECT humano, nombre, nota FROM conversaciones WHERE id = ?').bind(chat.id).first();
-  if (!conv || conv.humano) return;
+/* El auto cuyo link sale a los 4 minutos, o null si no va. No guarda nada. */
+async function autoParaLinkYPregunta(env, chat, loQueVaASalir = '') {
+  if (!['whatsapp', 'instagram'].includes(chat.canal)) return null;
+  const conv = await env.DB.prepare('SELECT humano FROM conversaciones WHERE id = ?').bind(chat.id).first();
+  if (!conv || conv.humano) return null;
   const yaLink = await env.DB.prepare(
     `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
         AND instr(COALESCE(texto,''), 'mannaselected.com.ar/auto/') > 0 LIMIT 1`
   ).bind(chat.id).first();
-  if (yaLink) return;
+  if (yaLink) return null;
   const hechos = (await leerEstado(env, 'link_y_pregunta'))?.valor ?? {};
-  if (hechos[chat.id]) return;
+  if (hechos[chat.id]) return null;
   /* Si se burla o se queja del precio, no está consultando: ni link ni la
      pregunta de compra o entrega (Maxi, 28/11, caso Manu: "precio dubai 🤣"
      y le preguntamos si era compra directa, "como si estuviera consultando"). */
   const ultimos = (await env.DB.prepare(
     `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante' ORDER BY id DESC LIMIT 3`
   ).bind(chat.id).all()).results ?? [];
-  if (ultimos.some((m) => esQuejaDePrecio(m.texto))) return;
-  const auto = await autoNombradoEnLaCharla(env, chat.id);
-  if (!auto) return;
+  if (ultimos.some((m) => esQuejaDePrecio(m.texto))) return null;
+  return await autoNombradoEnLaCharla(env, chat.id, loQueVaASalir);
+}
+
+async function programarLinkYPregunta(env, chat, auto, planeados = [], pregunta = null) {
+  const hechos = (await leerEstado(env, 'link_y_pregunta'))?.valor ?? {};
+  if (hechos[chat.id]) return;
   hechos[chat.id] = new Date().toISOString();
   await guardarEstado(env, 'link_y_pregunta', Object.fromEntries(Object.entries(hechos).slice(-500)));
   /* Sin nombre: el del perfil puede ser un apodo ("pollo lolo 2"). */
@@ -3349,7 +3372,9 @@ async function programarLinkYPregunta(env, chat, planeados = []) {
      link). Lo que esta misma respuesta tiene en la cola todavía no está en la base:
      si ya la trae, después del link no va nada más. */
   const yaLaTrae = planeados.some((t) => /compra directa|para entregar/i.test(String(t ?? '')));
-  if (!yaLaTrae) {
+  if (pregunta) {
+    pasos.push({ texto: pregunta, espera: PAUSA_TRAS_EL_LINK });
+  } else if (!yaLaTrae) {
     pasos.push(await yaSabemosSiEntrega(env, chat.id)
       ? { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }
       : { texto: PREGUNTA_COMPRA_O_ENTREGA(nombre, femenino), espera: PAUSA_TRAS_EL_LINK });
