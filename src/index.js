@@ -4520,7 +4520,7 @@ window.addEventListener('message', async (e) => {
   const hechas = e.data.hechas || [], fallas = e.data.fallas || [];
   estado.textContent = 'Andando. Última vuelta ' + new Date().toLocaleTimeString('es-AR');
   document.title = 'Etiquetas · andando';
-  for (const h of hechas) if (h.nueva) anotar(h.etiqueta + '  ' + h.tel);
+  for (const h of hechas) if (h.nueva) anotar((h.accion === 'sacar' ? 'Saqué ' : '') + h.etiqueta + '  ' + h.tel);
   for (const f of fallas) anotar('No pude: ' + f.etiqueta + '  ' + f.tel + ' (' + f.motivo + ')');
   if (hechas.length || fallas.length) {
     await fetch('/api/admin/etiquetas/puestas', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -4561,13 +4561,42 @@ async function etiquetasPendientes(env) {
     }
     quiero.push([v.chat, ETIQUETA_VISITA]);
   }
+  /* SI DICE QUE NO, SALE DE IMPORTANTE (Maxi, 3/12, caso 3462 66-0434: "no le
+     interesa nada de lo que tenemos"). Si lo último que escribió es un "no, gracias"
+     o "no me interesa", se saca de la lista del panel y de la etiqueta. */
+  const lista = (await leerEstado(env, 'importantes'))?.valor ?? [];
+  const sacar = [];
+  const enLista = lista.filter((id) => porId.has(id)).slice(0, 90);
+  if (enLista.length) {
+    const { results: ultimos } = await env.DB.prepare(
+      `SELECT m.conversacion_id AS id, m.texto FROM mensajes m
+        WHERE m.conversacion_id IN (${enLista.map(() => '?').join(',')}) AND m.direccion = 'entrante'
+          AND m.id = (SELECT MAX(id) FROM mensajes WHERE conversacion_id = m.conversacion_id AND direccion = 'entrante')`
+    ).bind(...enLista).all();
+    for (const u of ultimos ?? []) if (diceQueNo(u.texto)) sacar.push(u.id);
+  }
+  if (sacar.length) {
+    const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
+    await guardarEstado(env, 'importantes_sacados', [...new Set([...sacados, ...sacar])].slice(-2000));
+    await guardarEstado(env, 'importantes', lista.filter((id) => !sacar.includes(id)));
+  }
+  const fueraDeImportante = new Set([
+    ...sacar, ...((await leerEstado(env, 'importantes_sacados'))?.valor ?? [])]);
   const vistos = new Set();
-  return quiero.filter(([id, e]) => {
+  const quitar = [...fueraDeImportante]
+    .filter((id) => porId.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`))
+    .map((id) => ({ id, tel: soloDigitos(porId.get(id).externo_id), etiqueta: ETIQUETA_IMPORTANTE, accion: 'sacar' }));
+  return quitar.concat(quiero.filter(([id, e]) => !(e === ETIQUETA_IMPORTANTE && fueraDeImportante.has(id))).filter(([id, e]) => {
     const clave = `${id}|${e}`;
     if (fuera.has(id) || puestas.has(clave) || vistos.has(clave)) return false;
     vistos.add(clave);
     return true;
-  }).map(([id, etiqueta]) => ({ id, tel: soloDigitos(porId.get(id).externo_id), etiqueta }));
+  }).map(([id, etiqueta]) => ({ id, tel: soloDigitos(porId.get(id).externo_id), etiqueta })));
+}
+export function diceQueNo(texto) {
+  const t = String(texto ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\?/.test(t) || /\b(paso a|voy a|vamos|manana|te mando|mando|fotos|despues te|te aviso|cuando)\b/.test(t)) return false;
+  return /\bno,?\s*(,\s*)?(gracias|me interesa|no me interesa)|no (estoy|ando) interesad|nada,?\s*gracias|no busco nada|no,? por ahora no|paso,? gracias/.test(t);
 }
 
 /* UNA OFERTA VA A IMPORTANTE EN EL MOMENTO (Maxi, 30/11: "Gracias por la oferta,
@@ -7143,7 +7172,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     const validas = new Set([ETIQUETA_IMPORTANTE, ETIQUETA_VISITA, ETIQUETA_CONSIGNACION]);
     const nuevas = (cuerpo.hechas ?? [])
       .filter((h) => Number.isInteger(Number(h?.id)) && validas.has(h?.etiqueta))
-      .map((h) => `${Number(h.id)}|${h.etiqueta}`);
+      .map((h) => `${Number(h.id)}|${h.accion === 'sacar' ? '-' : ''}${h.etiqueta}`);
     if (nuevas.length) {
       const antes = (await leerEstado(env, 'etiquetas_puestas'))?.valor ?? [];
       await guardarEstado(env, 'etiquetas_puestas', [...new Set([...antes, ...nuevas])].slice(-3000));
