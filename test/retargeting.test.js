@@ -174,5 +174,9 @@ for (const [ent, sal] of filtro) ok(limpiarIA(ent) === sal, `filtro: «${ent}» 
 for (const t of ['Lo charlamos con el equipo.', 'Se lo pasamos al equipo y te hablamos.', 'Le pasamos todo al equipo y enseguida charlamos.'])
   ok(!/equipo/i.test(limpiarIA(t)), `filtro sin equipo: «${limpiarIA(t)}»`);
 
+/* 4/12, Carlos …6062: nunca prometer fotos sin mandarlas. */
+for (const [ent, sal] of [['Ya te van a llegar las fotos.', ''], ['Sí, claro! Ya te van a llegar las fotos.', 'Sí, claro!'], ['Te llegan bien los mensajes?', 'Te llegan bien los mensajes?']])
+  ok(limpiarIA(ent) === sal, `filtro fotos: «${ent}» → «${limpiarIA(ent)}»`);
+
 imprimir(`${total - fallas}/${total} pruebas bien`);
 if (fallas) { if (typeof process !== 'undefined') process.exit(1); else throw new Error(`${fallas} pruebas fallaron`); }

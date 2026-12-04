@@ -2612,7 +2612,13 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   /* "Quiero info" ya no trae fotos y link de una (Maxi, 29/11: "no mandes todo junto"). */
   const loPide = /foto|video|imagen|link|ficha/i
     .test(String(ultimo?.texto ?? '').replace(/\[[^\]]*\]/g, '')) || dato.ubicacion === true;
-  const auto = loPide ? (autos ?? []).find((a) => a.id === dato.ficha_de) : null;
+  /* SI PIDE FOTOS, SALEN FOTOS AUNQUE EL MODELO NO HAYA PUESTO "ficha_de" (Maxi, 4/12,
+     Carlos …6062: pidió fotos del interior del Lexus, le salió "Sí, claro!" y después
+     "Ya te van a llegar las fotos." sin ninguna foto). Si falta el número, el auto sale
+     de lo que escribió él o del anuncio por el que vino: marca o modelo de nuestro stock. */
+  const pideFotos = /foto|imagen|im[aá]gen/i.test(String(ultimo?.texto ?? '').replace(/\[[^\]]*\]/g, ''));
+  let auto = loPide ? (autos ?? []).find((a) => a.id === dato.ficha_de) : null;
+  if (!auto && pideFotos) auto = autoDeLaCharla(autos, todosPrivados, chat);
 
   /* La frase del link la pone `conPresentacion`: si el modelo también la
      escribe, sale dos veces. */
@@ -2650,7 +2656,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     /* TRES MENSAJES COMO MUCHO, CONTANDO EL LINK (Maxi, 5/11). El primer
        contacto es el único que puede llevar uno más: es el saludo. */
     /* En Instagram y Messenger la frase y el link son dos mensajes. */
-    autoId: sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2)) ? null : auto?.id ?? null,
+    autoId: (sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2))) && !pideFotos ? null : auto?.id ?? null,
     derivar: dato.pasar_a_persona ? String(dato.pasar_a_persona).slice(0, 200) : null,
     /* A un privado se le contesta siempre; a un comentario, si el bot
        decide que hay algo concreto que contestar. */
@@ -3029,11 +3035,34 @@ async function fotosDeLaRanger(env, chat) {
   await guardarSaliente(env, chat.id, pregunta, 'ia', id);
 }
 
-async function fotosDelAuto(env, autoId) {
-  const { results } = await env.DB.prepare(
+/* De qué auto nuestro habla la charla, cuando el modelo no lo dijo: por el anuncio o
+   por la marca o el modelo que escribió. Sólo si hay uno solo que encaje. */
+function autoDeLaCharla(autos, mensajes, chat) {
+  const dicho = `${chat?.anuncio ?? ''} ${(mensajes ?? []).filter((m) => m.direccion === 'entrante')
+    .map((m) => m.texto ?? '').join(' ')}`.toLowerCase();
+  const enStock = (autos ?? []).filter((a) => a.estado === undefined || a.estado === 'publicado');
+  const porModelo = enStock.filter((a) => String(a.modelo ?? '').toLowerCase().split(/\s+/)
+    .some((w) => w.length >= 3 && /\d/.test(w) && dicho.includes(w)));
+  if (porModelo.length === 1) return porModelo[0];
+  const porMarca = enStock.filter((a) => a.marca && dicho.includes(String(a.marca).toLowerCase()));
+  return porMarca.length === 1 ? porMarca[0] : null;
+}
+
+/* EL INTERIOR (4/12): en el panel las fotos van por fuera, adentro y al final motor y
+   baúl, así que las del interior son las del medio (del 40% al 80% del orden). Salen
+   repartidas en ese tramo, no las primeras cinco seguidas. */
+async function fotosDelAuto(env, autoId, { interior = false } = {}) {
+  const { results: todas } = await env.DB.prepare(
     `SELECT f.clave FROM fotos f JOIN autos a ON a.id = f.auto_id
-      WHERE f.auto_id = ? AND a.estado = 'publicado' ORDER BY f.orden, f.id LIMIT 12`
+      WHERE f.auto_id = ? AND a.estado = 'publicado' ORDER BY f.orden, f.id`
   ).bind(autoId).all();
+  let results = (todas ?? []).slice(0, 12);
+  if (interior && (todas ?? []).length >= 10) {
+    const n = todas.length, desde = Math.floor(n * 0.4), hasta = Math.ceil(n * 0.8);
+    const tramo = todas.slice(desde, hasta);
+    const paso = Math.max(1, tramo.length / (FOTOS_A_MANDAR + 1));
+    results = [...new Set(Array.from({ length: FOTOS_A_MANDAR + 3 }, (_, i) => tramo[Math.min(tramo.length - 1, Math.floor(i * paso))]))];
+  }
   const fotos = [];
   for (const { clave } of results ?? []) {
     if (fotos.length >= FOTOS_A_MANDAR) break;
@@ -3215,11 +3244,16 @@ async function mandarRespuesta(env, chat, {
      lo mandamos, salen sus primeras fotos (que nunca quede un "Sí, claro!" sin
      nada, caso 7286). */
   let fotos = [];
-  if (autoId && !link) {
+  /* PIDE FOTOS, SE LE MANDAN FOTOS (Maxi, 4/12: "Te pide fotos del interior, le mandás
+     fotos del interior"). Aunque el link salga en esta misma respuesta: primero las
+     fotos y después el link. Si pide el interior, salen fotos del interior y no el video. */
+  if (autoId) {
     const ultimoDel = (await env.DB.prepare(
       `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante' ORDER BY id DESC LIMIT 1`
     ).bind(chat.id).first())?.texto ?? '';
-    if (/foto|video|imagen|im[aá]gen/i.test(String(ultimoDel))) {
+    const pidio = /foto|video|imagen|im[aá]gen/i.test(String(ultimoDel));
+    const interior = /interior|adentro|tapizado|butaca|asiento|tablero|habit[aá]culo/i.test(String(ultimoDel));
+    if (pidio && (interior || !link)) {
       const yaMandado = async (t) => Boolean(await env.DB.prepare(
         `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
             AND texto IS NOT NULL AND instr(texto, ?) > 0 LIMIT 1`
@@ -3228,10 +3262,10 @@ async function mandarRespuesta(env, chat, {
         `SELECT video_clave FROM rt_campanas WHERE auto_id = ? AND video_clave IS NOT NULL ORDER BY id DESC LIMIT 1`
       ).bind(autoId).first().catch(() => null))?.video_clave;
       const video = v ? `${MARCA_DE_VIDEO}${SITIO}/fotos/${v}` : null;
-      if (video && !(await yaMandado(video))) {
+      if (video && !interior && !(await yaMandado(video))) {
         fotos = ['Te mando un video!', video, 'Y en el link que te pasé tenés muchas más fotos.'];
       } else {
-        const fs = await fotosDelAuto(env, autoId);
+        const fs = await fotosDelAuto(env, autoId, { interior });
         if (fs.length && !(await yaMandado(fs[0]))) fotos = fs;
       }
     }
