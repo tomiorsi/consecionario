@@ -2281,6 +2281,23 @@ Tiene que ser ese auto: misma marca y mismo modelo. Si es otro que no está en l
    mensajes y el bot decidió que no hacía falta contestar). En un privado, el
    "responder": false sólo vale si todo lo que mandó desde nuestro último
    mensaje es un cierre: ok, dale, gracias, perfecto, un emoji o un sticker. */
+/* NO TE PRENDAS (Maxi, 4/12, Pablo …2214: "Si no te pregunta nada, no le contestes nada.
+   Esperá los datos para que podamos pasarle una diferencia. Si él te pregunta algo, se lo
+   respondemos. Pero no te prendas"). Si ya le pedimos las fotos de su auto y desde
+   entonces manda fotos o datos sin preguntar nada, el modelo puede no contestar: no se lo
+   obliga `mandoAlgoConcreto`. */
+function juntandoFotos(mensajes) {
+  const lista = mensajes ?? [];
+  let i = lista.length - 1;
+  const suyos = [];
+  while (i >= 0 && lista[i].direccion === 'entrante') suyos.push(lista[i--]);
+  if (!suyos.length || i < 0) return false;
+  if (suyos.some((m) => /\?/.test(String(m.texto ?? '').replace(/\[[^\]]*\]/g, '')))) return false;
+  const nuestros = [];
+  for (let j = i; j >= 0 && nuestros.length < 6; j--) if (lista[j].direccion === 'saliente') nuestros.push(lista[j]);
+  return nuestros.some((m) => PIDE_FOTOS_DE_SU_AUTO.test(String(m.texto ?? '')));
+}
+
 function mandoAlgoConcreto(mensajes) {
   const lista = mensajes ?? [];
   let i = lista.length - 1;
@@ -2661,7 +2678,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     /* A un privado se le contesta siempre; a un comentario, si el bot
        decide que hay algo concreto que contestar. */
     responder: esComentario ? dato.responder === true
-      : dato.responder !== false || (!dato.pasar_a_persona && mandoAlgoConcreto(todosPrivados)),
+      : dato.responder !== false || (!dato.pasar_a_persona && mandoAlgoConcreto(todosPrivados) && !juntandoFotos(todosPrivados)),
     megusta: esComentario && dato.megusta === true,
     /* LA RESPUESTA PÚBLICA (Maxi, 26/11): sólo en comentarios y sin privado. */
     respuestaPublica: esComentario && dato.responder !== true ? textoPublicoSeguro(dato.respuesta_publica) : null,
