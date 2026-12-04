@@ -7,6 +7,9 @@ export function limpiarIA(t) {
         (_m, ..._r) => { const antes = String(_r[_r.length - 1]).slice(0, _r[_r.length - 2]).trimEnd();
           return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
       .replace(/\s*:\s+/g, ', ')
+    /* NUNCA "YA TE VAN A LLEGAR LAS FOTOS" (Maxi, 4/12, Carlos …6062): si las pide, se
+       le mandan. Prometerlas sin mandarlas no va más. */
+    .replace(/[^.!?\n]*\b((ya|ahora|enseguida|en breve) te (van a llegar|llegan|est[aá]n llegando)|te (van a llegar|llegan|est[aá]n llegando) (las |los )?(fotos|videos|im[aá]genes)|te las (mando|paso) en un rato)\b[^.!?\n]*[.!?]?/gi, '')
     .replace(/\b(ya )?(le|se lo|se la) pas(amos|o) (todo )?al equipo y (enseguida |en un rato |apenas podamos )?(charlamos|hablamos|te hablamos|lo charlamos)\b/gi, (m) => /^[A-ZÁÉÍÓÚ]/.test(m) ? 'Con esto ya tenemos todo' : 'con esto ya tenemos todo')
     .replace(/(?<!\bcasi )\btodas las facturas\b/gi, (m) => (/^T/.test(m) ? 'Casi todas' : 'casi todas') + m.slice(5))
     .replace(/\s*(,|\by\b)?\s*(con )?(una |la )?preparaci[oó]n (est[aá] )?hecha con criterio[^.!?\n]*/gi, '')
