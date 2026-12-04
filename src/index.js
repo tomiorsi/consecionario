@@ -3156,6 +3156,19 @@ async function mandarRespuesta(env, chat, {
   if (autor === 'ia') {
     partes = partes.map((t) => /^\[(foto|video)\] /.test(t) ? t : limpiarIA(t)
     ).filter((t) => t && !/^[,.!?\s]*$/.test(t));
+    /* LAS FOTOS DE SU AUTO SE PIDEN UNA VEZ POR DÍA (Maxi, 4/12, Pablo …2214). Si en las
+       últimas 20 horas ya se las pedimos, no se le vuelven a pedir: al otro día sale el
+       recordatorio solo (recordarFotosAlOtroDia). */
+    if (partes.some((t) => PIDE_FOTOS_DE_SU_AUTO.test(t) || /necesit\w+ fotos/i.test(t))) {
+      const { results: antes } = await env.DB.prepare(
+        `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'saliente'
+            AND creado > datetime('now','-20 hours') ORDER BY id DESC LIMIT 30`
+      ).bind(chat.id).all();
+      if ((antes ?? []).some((m) => PIDE_FOTOS_DE_SU_AUTO.test(String(m.texto ?? '')))) {
+        partes = partes.map((t) => t.replace(/[^.!?\n]*(ten[eé]s (alguna[s]? )?fotos|mand[aá](me|nos)? (unas |las |algunas )?fotos|pas[aá](me|nos) (unas |las |algunas )?fotos|necesit\w+ (unas |las |algunas )?fotos|las que tengas)[^.!?\n]*[.!?]?/gi, '').trim())
+          .filter((t) => t && !/^[,.!?\s]*$/.test(t));
+      }
+    }
     /* "CON ESTO YA TENEMOS TODO." ES LO ÚLTIMO (Maxi, 3/12, Sergio …2339: después
        salió "Cuándo pensás viajar a Buenos Aires?" y sobraba, "la conversación
        terminaba perfecto antes de esa pregunta"). Nada después, ni en el mismo
@@ -5709,6 +5722,68 @@ async function linkACallados(env) {
   }
 }
 
+/* LAS FOTOS SE PIDEN UNA VEZ; AL OTRO DÍA, EL RECORDATORIO (Maxi, 4/12, Pablo …2214:
+   ya le habíamos dicho "Tenés fotos? Las que tengas.", mandó una foto de una etiqueta y el
+   bot le contestó "Con la cédula alcanza para los datos, pero necesitamos fotos de la
+   camioneta". "Él ya sabe que tiene que mandar fotos. Se lo decís al otro día, si ese día
+   no te mandó fotos. Pablo, no te olvides de las fotos, porfa. Las que tengas.").
+   UNA VEZ POR CHAT, de 10 a 20 en Buenos Aires, si el pedido salió AYER (otro día en Buenos
+   Aires), después no mandó ninguna foto de su auto (una cédula, un papel o una etiqueta no
+   cuentan), el cliente escribió en las últimas 23 horas (la ventana de WhatsApp) y no lo
+   sigue una persona. Consultas acotadas por fecha (cuota de D1). */
+const PIDE_FOTOS_DE_SU_AUTO = /ten[eé]s (alguna[s]? )?fotos|mand[aá](me|nos)? (unas |las |algunas )?fotos|pas[aá](me|nos) (unas |las |algunas )?fotos|necesit\w+ (unas |las |algunas )?fotos|las que tengas/i;
+const FOTO_QUE_NO_ES_EL_AUTO = /c[eé]dula|t[ií]tulo|documento|papel|etiqueta|oblea|patente sola|captura|texto/i;
+async function recordarFotosAlOtroDia(env) {
+  if (!(await configDelBot(env)).encendida) return;
+  const ahoraBsAs = new Date(Date.now() - 3 * HORAS);
+  const horaBsAs = ahoraBsAs.getUTCHours();
+  if (horaBsAs < 10 || horaBsAs >= 20) return;
+  const hoyBsAs = ahoraBsAs.toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    `SELECT c.id, c.canal, c.externo_id, c.nombre FROM conversaciones c
+      WHERE c.ultimo > datetime('now','-2 days')
+        AND c.humano = 0 AND c.canal IN ('whatsapp','instagram','messenger')
+        AND COALESCE(c.etapa, '') <> 'cerrado'
+        AND (SELECT MAX(creado) FROM mensajes m WHERE m.conversacion_id = c.id
+              AND m.direccion = 'entrante') > datetime('now','-23 hours')
+        AND EXISTS (SELECT 1 FROM mensajes m WHERE m.conversacion_id = c.id AND m.direccion = 'saliente'
+              AND m.creado > datetime('now','-2 days') AND instr(lower(COALESCE(m.texto,'')), 'fotos') > 0)
+      LIMIT 30`
+  ).all();
+  if (!results?.length) return;
+  const hechos = (await leerEstado(env, 'fotos_al_otro_dia'))?.valor ?? {};
+  for (const c of results) {
+    if (hechos[c.id]) continue;
+    const { results: ms } = await env.DB.prepare(
+      `SELECT direccion, tipo, texto, creado FROM mensajes WHERE conversacion_id = ?
+          AND creado > datetime('now','-2 days') ORDER BY creado, id`
+    ).bind(c.id).all();
+    const pedidos = (ms ?? []).filter((m) => m.direccion === 'saliente' && PIDE_FOTOS_DE_SU_AUTO.test(String(m.texto ?? '')));
+    if (!pedidos.length) continue;
+    const pedido = pedidos[pedidos.length - 1];
+    /* El pedido tiene que ser de AYER o antes, en hora de Buenos Aires. */
+    const diaPedido = new Date(Date.parse(String(pedido.creado).replace(' ', 'T') + 'Z') - 3 * HORAS).toISOString().slice(0, 10);
+    if (diaPedido >= hoyBsAs) continue;
+    if (Date.now() - Date.parse(String(pedido.creado).replace(' ', 'T') + 'Z') < 20 * HORAS) continue;
+    const despues = (ms ?? []).filter((m) => m.creado > pedido.creado);
+    const mandoFotos = despues.some((m) => m.direccion === 'entrante' && ['imagen', 'video'].includes(m.tipo)
+      && !FOTO_QUE_NO_ES_EL_AUTO.test(String(m.texto ?? '')));
+    if (mandoFotos) continue;
+    /* Si ya se lo recordamos (el bot o el equipo), no va otra vez. */
+    if (despues.some((m) => m.direccion === 'saliente' && /no te olvides de las fotos/i.test(String(m.texto ?? '')))) continue;
+    hechos[c.id] = new Date().toISOString();
+    await guardarEstado(env, 'fotos_al_otro_dia', Object.fromEntries(Object.entries(hechos).slice(-500)));
+    const nombre = String(c.nombre ?? '').trim().split(/\s+/)[0];
+    const quien = /^[A-Za-zÁÉÍÓÚÑáéíóúñ]{2,}$/.test(nombre) ? nombre.charAt(0).toUpperCase() + nombre.slice(1).toLowerCase() : '';
+    const texto = quien ? `${quien}, no te olvides de las fotos, porfa. Las que tengas!` : 'No te olvides de las fotos, porfa. Las que tengas!';
+    const visto = (await env.DB.prepare(
+      `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
+    ).bind(c.id).first())?.n ?? 0;
+    await env.ENVIOS.get(env.ENVIOS.idFromName(`fotos-${c.id}`))
+      .encolar({ id: c.id, canal: c.canal, externo_id: c.externo_id }, [{ texto, espera: 0 }], 'ia', visto, 0);
+  }
+}
+
 async function atenderSolo(env, disparos) {
   const cfg = await configDelBot(env);
   if (!cfg.prueba && !disparos.some((d) => canalActivo(cfg, d.canal))) return;
@@ -6769,6 +6844,8 @@ export default {
     catch (e) { console.error('No se pudo pedir el día:', e?.message ?? e); }
     try { await linkACallados(env); }
     catch (e) { console.error('No salió el link a los callados:', e?.message ?? e); }
+    try { await recordarFotosAlOtroDia(env); }
+    catch (e) { console.error('No salió el recordatorio de fotos:', e?.message ?? e); }
     try { await recordatoriosDeHoy(env); }
     catch (e) { console.error('No salieron los recordatorios:', e?.message ?? e); }
     try { await recordarVisitas(env); }
