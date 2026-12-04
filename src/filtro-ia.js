@@ -7,6 +7,9 @@ export function limpiarIA(t) {
         (_m, ..._r) => { const antes = String(_r[_r.length - 1]).slice(0, _r[_r.length - 2]).trimEnd();
           return antes && !/[.!?,]$/.test(antes) ? '! ' : ' '; })
       .replace(/\s*:\s+/g, ', ')
+    /* NUNCA "CON LA CÉDULA ALCANZA PARA LOS DATOS" (Maxi, 4/12, Pablo …2214: no había mandado
+       ninguna cédula). Del papel que mandó no se opina. */
+    .replace(/[^.!?\n]*\bcon (la|esa) c[eé]dula (ya )?(alcanza|nos alcanza|est[aá])[^.!?\n]*[.!?]?/gi, '')
     /* NUNCA "YA TE VAN A LLEGAR LAS FOTOS" (Maxi, 4/12, Carlos …6062): si las pide, se
        le mandan. Prometerlas sin mandarlas no va más. */
     .replace(/[^.!?\n]*\b((ya|ahora|enseguida|en breve) te (van a llegar|llegan|est[aá]n llegando)|te (van a llegar|llegan|est[aá]n llegando) (las |los )?(fotos|videos|im[aá]genes)|te las (mando|paso) en un rato)\b[^.!?\n]*[.!?]?/gi, '')
