@@ -2017,6 +2017,31 @@ const NO_ES_TEXTO = {
 /* EL DÍA EN BUENOS AIRES, "2026-10-28", de una fecha de la base
    ("2026-10-28 23:10:00", en UTC) o de ahora. Para saber si ya se saludó
    hoy: después de medianoche de acá es otro día, aunque en UTC no. */
+/* EL DÍA QUE EL BOT YA DIO POR HECHO (9/12). Si en lo que contesta dice
+   "quedamos mañana", "te esperamos el jueves", "a qué hora te queda bien
+   mañana?" o "queda agendado el martes", ese día va a la agenda aunque el
+   modelo no haya llenado "visita". Devuelve "AAAA-MM-DD" o null. */
+function visitaDeRespaldo(texto) {
+  const t = String(texto ?? '').toLowerCase();
+  const DIA = '(hoy|ma[nñ]ana|el (lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado))';
+  const m = t.match(new RegExp(`(quedamos|te esperamos|te espero|queda agendad[oa]|a qu[eé] hora te queda bien|a qu[eé] hora ven[ií]s)[^.?!\\n]*?\\b${DIA}\\b`))
+    || t.match(new RegExp(`\\b${DIA}\\b[^.?!\\n]*?(te esperamos|te espero|quedamos)`));
+  if (!m) return null;
+  const palabra = (m[0].match(/\b(hoy|ma[nñ]ana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)\b/) ?? [])[1];
+  if (!palabra) return null;
+  const hoy = new Date(diaDeBsAs() + 'T12:00:00Z');
+  let suma;
+  if (palabra === 'hoy') suma = 0;
+  else if (/^ma[nñ]ana$/.test(palabra)) suma = 1;
+  else {
+    const n = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']
+      .indexOf(palabra.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    if (n < 0) return null;
+    suma = ((n - hoy.getUTCDay() + 7) % 7) || 7;
+  }
+  return new Date(hoy.getTime() + suma * 86400000).toISOString().slice(0, 10);
+}
+
 function diaDeBsAs(sqlite) {
   const d = sqlite ? new Date(String(sqlite).replace(' ', 'T') + 'Z') : new Date();
   return new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -2700,7 +2725,13 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     intencionCompra: dato.intencion_compra ? String(dato.intencion_compra).slice(0, 200) : null,
     listoParaCotizar: dato.listo_para_cotizar === true && ['permuta', 'consignacion'].includes(dato.para_tasar),
     consulta: dato.consulta_a_maxi ? String(dato.consulta_a_maxi).slice(0, 400) : null,
-    visita: !esComentario && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '') ? dato.visita : null,
+    visita: esComentario ? null : /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '') ? dato.visita
+      : visitaDeRespaldo(partes.join(' ')),
+    /* SI EL BOT CERRÓ UN DÍA Y NO LO ANOTÓ (9/12: "quedamos mañana entonces" y no
+       quedó en la agenda). Viene del texto, no del modelo: a confirmar y sin pisar
+       una visita de ese mismo día que ya esté anotada. */
+    visitaRespaldo: !esComentario && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '')
+      && Boolean(visitaDeRespaldo(partes.join(' '))),
     visitaAuto: dato.visita_auto ? String(dato.visita_auto).slice(0, 120) : null,
     visitaNombre: dato.visita_nombre ? String(dato.visita_nombre).trim().slice(0, 80) : null,
     visitaCondiciones: dato.visita_condiciones ? String(dato.visita_condiciones).slice(0, 300) : null,
@@ -6026,7 +6057,9 @@ async function atenderSolo(env, disparos) {
 
       /* LO QUE MAXI TIENE QUE SABER, en el momento: una visita, un chat
          que pasa al equipo, un auto nuevo para tasar. Uno por evento. */
-      if (r.visita) {
+      const yaAnotada = r.visitaRespaldo && ((await leerEstado(env, 'agenda'))?.valor ?? [])
+        .some((v) => v.chat === chat.id && v.visita.slice(0, 10) === r.visita);
+      if (r.visita && !yaAnotada) {
         await agendarVisita(env, chat, {
           visita: r.visita, auto: r.visitaAuto, nombre: r.visitaNombre, condiciones: r.visitaCondiciones, motivo: r.derivar,
           aConfirmar: r.visitaAConfirmar, claves: r.visitaClaves,
