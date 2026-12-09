@@ -1945,6 +1945,7 @@ function pintarCita(v) {
         '<button type="button" class="vis-sacar vis-sacar--vino" data-sacar="' + v.chat + '" data-resultado="vino">Vino</button>' +
         '<button type="button" class="vis-sacar vis-sacar--cancelo" data-sacar="' + v.chat + '" data-resultado="cancelo">Canceló</button>' +
         '<button type="button" class="vis-sacar vis-sacar--novino" data-sacar="' + v.chat + '" data-resultado="no_vino">No vino</button>' +
+        '<button type="button" class="vis-sacar vis-sacar--mover" data-mover="' + v.chat + '">Pasar a otro día</button>' +
       '</div></div>' +
     (claves.length ? '<ul class="vis-claves">' + claves.map((c) => '<li>' + escapar(c) + '</li>').join('') + '</ul>' : '') +
   '</article>';
@@ -1999,7 +2000,24 @@ function pintarCalendario() {
         '<h3 class="jornada-titulo">' + (k === tablero.hoy ? '<em>Hoy</em> ' : '') + escapar(nombre) +
         '<span>' + citas.length + (citas.length === 1 ? ' visita' : ' visitas') + '</span></h3>' +
         '<div class="visitas">' + citas.map(pintarCita).join('') + '</div></section>';
-    }).join('') : '<div class="semana-libre">Esta semana no hay visitas agendadas.</div>') + masAdelante;
+    }).join('') : '<div class="semana-libre">Esta semana no hay visitas agendadas.</div>') + masAdelante + pintarNoVinieron();
+}
+
+/* LOS QUE NO VINIERON (Maxi, 9/12): quedan una semana para pasarlos a otro día. */
+function pintarNoVinieron() {
+  const lista = (tablero.noVinieron ?? []).slice().sort((a, b) => b.marcado.localeCompare(a.marcado));
+  if (!lista.length) return '';
+  return '<section class="jornada"><h3 class="jornada-titulo">No vinieron<span>' + lista.length + '</span></h3>' +
+    '<div class="visitas">' + lista.map((v) => {
+      const dia = new Date(v.visita.slice(0, 10) + 'T12:00:00-03:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' });
+      return '<article class="vis vis--novino">' +
+        '<div class="vis-hora"><span>' + escapar(dia) + '</span></div>' +
+        '<div class="vis-quien"><div><b>' + linkTel(v.tel, v.quien || 'Sin nombre') + '</b><small>' + escapar(CANAL[v.canal] ?? '') + '</small></div></div>' +
+        '<div class="vis-dato"><small>Viene a ver</small><b>' + (v.auto ? escapar(v.auto) : '<i>No dijo</i>') + '</b></div>' +
+        '<div class="vis-lado"><div class="vis-estado vis-estado--novino">No vino</div>' +
+          '<div class="vis-botones"><button type="button" class="vis-sacar vis-sacar--mover" data-mover="' + v.chat + '">Pasar a otro día</button></div></div>' +
+      '</article>';
+    }).join('') + '</div></section>';
 }
 
 function pintarTablero() {
@@ -2081,6 +2099,26 @@ function pintarTablero() {
       tablero.agenda = tablero.agenda.filter((v) => String(v.chat) !== b.dataset.sacar);
       pintarTablero();
     } catch (err) { avisar(err.message, true); b.disabled = false; }
+  }));
+  /* PASAR A OTRO DÍA: aparece día y hora ahí mismo. Sin hora, queda a confirmar. */
+  $$('#tabCuerpo [data-mover]').forEach((b) => b.addEventListener('click', () => {
+    const caja = b.closest('.vis-botones');
+    const man = new Date(tablero.hoy + 'T12:00:00-03:00'); man.setDate(man.getDate() + 1);
+    caja.innerHTML = '<input type="date" class="vis-fecha" value="' + man.toLocaleDateString('sv-SE') + '" min="' + tablero.hoy + '">' +
+      '<input type="time" class="vis-fecha" step="900" aria-label="Hora (opcional)">' +
+      '<button type="button" class="vis-sacar vis-sacar--vino">Guardar</button>' +
+      '<button type="button" class="vis-sacar">Cancelar</button>';
+    const [fecha, hora, guardar, cancelar] = caja.children;
+    cancelar.addEventListener('click', () => pintarTablero());
+    guardar.addEventListener('click', async () => {
+      if (!fecha.value) { avisar('Elegí el día', true); return; }
+      guardar.disabled = true;
+      try {
+        await api('/api/admin/agenda/mover', { method: 'POST', body: JSON.stringify({ chat: Number(b.dataset.mover), visita: fecha.value + (hora.value ? ' ' + hora.value : '') }) });
+        avisar('Visita pasada al ' + fecha.value.split('-').reverse().slice(0, 2).join('/') + (hora.value ? ' a las ' + hora.value : ', a confirmar'));
+        await cargarAvisos();
+      } catch (err) { avisar(err.message, true); guardar.disabled = false; }
+    });
   }));
   /* Tocar un día muestra sólo ese; tocarlo de nuevo, toda la semana. */
   $$('#tabCuerpo [data-ir]').forEach((b) => b.addEventListener('click', () => {
