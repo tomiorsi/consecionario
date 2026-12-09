@@ -604,7 +604,13 @@ function mensajesDelAviso(aviso, nuestroId = null) {
             tipo: delBoton ? 'texto' : tipoConocido(m.type),
             /* Una foto con leyenda trae texto igual: "este es el mío,
                tiene 40 mil km" es justo lo que el bot tiene que leer. */
-            texto: m.text?.body ?? m[m.type]?.caption ?? delBoton ?? null,
+            texto: m.text?.body ?? m[m.type]?.caption ?? m[m.type]?.body ?? m[m.type]?.text ?? delBoton
+              /* LA RESPUESTA A UN ANUNCIO EN ESTADOS (Maxi, 9/12: "Precio?" y
+                 "quiero info del M240i" llegaron sin texto). Meta la manda con
+                 un tipo que no sabemos leer y sin lo que escribió. Queda una
+                 marca para que el bot sepa qué pasó y no conteste a ciegas. */
+              ?? (!['sticker', 'reaction', 'contacts', 'system', 'order'].includes(m.type)
+                  && tipoConocido(m.type) === 'otro' ? MARCA_ESTADOS : null),
             clase: 'mensaje',
             media_id: null,
             anuncio: anuncioDe(m.referral, canal),
@@ -760,6 +766,7 @@ function mensajesDelAviso(aviso, nuestroId = null) {
   return salida.filter((m) => m.externo_id);
 }
 
+const MARCA_ESTADOS = '[Respuesta a un anuncio en estados: WhatsApp no deja leer el mensaje]';
 const TIPOS_MENSAJE = ['texto','imagen','audio','video','documento','ubicacion'];
 const tipoConocido = (t) => {
   const mapa = { image: 'imagen', audio: 'audio', video: 'video',
@@ -2099,6 +2106,13 @@ function historialParaClaude(mensajes) {
          leer: "este es el mío, tiene 40 mil km". Llega en el mismo campo
          que el texto y se guardaba bien, pero acá se perdía: para todo lo
          que no fuera texto ni audio, el bot veía el cartel y nada más. */
+      : m.tipo === 'otro' && m.texto === MARCA_ESTADOS
+        ? '[Respondió a uno de nuestros anuncios en estados de WhatsApp. WhatsApp NO nos deja leer lo que '
+          + 'escribió: casi siempre es "Precio?" o "quiero info de este auto". Contestale como a quien pidió '
+          + 'info y precio de ese auto, y el PRECIO tiene que estar sí o sí en tu respuesta (no hace falta que '
+          + 'vaya primero). Si el anuncio de arriba dice el auto, es ESE: nunca "qué auto estás buscando?". '
+          + 'Si no hay ningún dato del auto, preguntá con naturalidad por cuál auto escribe, para pasarle el precio. '
+          + 'El precio va justo antes de la pregunta de compra directa o vehículo para entregar.]'
       : m.texto ? `${NO_ES_TEXTO[m.tipo] ?? NO_ES_TEXTO.otro} Escribió: «${m.texto}»`
       : (NO_ES_TEXTO[m.tipo] ?? NO_ES_TEXTO.otro);
     if (!contenido) continue;
