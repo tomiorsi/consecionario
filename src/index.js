@@ -7462,13 +7462,23 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     return json({ ok: true });
   }
 
-  /* SACAR UNA VISITA DEL CALENDARIO: ya vino, o canceló (Maxi, 4/11). */
+  /* SACAR UNA VISITA DEL CALENDARIO: ya vino, o canceló (Maxi, 4/11). Desde el 9/12
+     son tres botones aparte, Vino, Canceló y No vino, y queda anotado qué pasó
+     con cada visita ("visitas_resultado"). */
   if (ruta === '/api/admin/agenda/sacar' && metodo === 'POST') {
     const c = await peticion.json().catch(() => ({}));
     const chat = entero(c?.chat, 1, 1e9);
     if (!chat) return error('Faltan datos');
     const ya = (await leerEstado(env, 'agenda'))?.valor ?? [];
     await guardarEstado(env, 'agenda', ya.filter((v) => v.chat !== chat));
+    if (['vino', 'cancelo', 'no_vino'].includes(c?.resultado)) {
+      const v = ya.find((x) => x.chat === chat);
+      const hechos = (await leerEstado(env, 'visitas_resultado'))?.valor ?? [];
+      await guardarEstado(env, 'visitas_resultado', [...hechos, {
+        chat, resultado: c.resultado, visita: v?.visita ?? null, quien: v?.quien ?? v?.nombre ?? null,
+        auto: v?.auto ?? null, marcado: new Date().toISOString(),
+      }].slice(-500));
+    }
     /* LA VISITA SACADA A MANO NO VUELVE EN EL RESUMEN (24/11, Claudio: se canceló y
        el resumen lo seguía poniendo "para confirmar"). Se recuerda unos días. */
     const canc = (await leerEstado(env, 'visitas_canceladas'))?.valor ?? {};
