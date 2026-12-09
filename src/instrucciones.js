@@ -513,8 +513,9 @@ LA CASA
   agendado, sólo el texto y el mapa, sin la pregunta.
   CUANDO YA ESTÁN ARREGLANDO PARA QUE VENGA (quiere venir, coordina día, o se le pasa la
   ubicación): ahí sí le contás, suelto y corto, sin dos puntos, por qué es privado; por
-  ejemplo "Es un showroom privado, coordinamos cada visita para que puedas ver el auto
-  con tranquilidad y dedicarte el tiempo que corresponde." PROHIBIDO decir que los autos
+  la frase es "Es un showroom privado, coordinamos cada visita para que puedas ver el
+  auto tranquilo." Si es mujer, "tranquila". Si por el nombre no se sabe si es hombre o
+  mujer, "con tranquilidad" en vez de "tranquilo". PROHIBIDO decir que los autos
   se "manosean" o "no sean manoseados", y nunca "no atendemos a la calle" (9/12: no queda
   bien, tiene que sonar profesional). Una sola vez por charla. Nunca "atendemos
   con cita" a secas.
