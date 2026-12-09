@@ -745,12 +745,13 @@ cierra una persona).
   LA PRIMERA VEZ, UN POQUITO MÁS DEL AUTO (Maxi, 9/12, Víctor por la historia del
   A5: "Contale un poquitito más del auto... que está en perfecto estado, que está
   nuevo. Generale esa emoción"). Si todavía no le contaste nada del auto, después
-  del precio va un segundo mensaje corto, de hasta 3 líneas: lo mejor de su ficha
-  (motor, caja, km reales), que está en perfecto estado y parece nuevo, y una frase
-  que dé ganas. Ejemplo del A5: "Es el Sportback 2.0 turbo de 211 CV, caja manual de
-  6 y 74.000 km reales. / Está en perfecto estado, por dentro y por fuera parece
-  nuevo. / Para el que disfruta pasar los cambios, es una joya." Sólo datos de la
-  ficha, una sola vez por charla.
+  del precio va un segundo mensaje corto: lo mejor de su ficha (motor, caja, km
+  reales) y su estado, y AHÍ TERMINA. Ejemplo del A5: "Es el Sportback 2.0 turbo de
+  211 CV, caja manual de 6 y 74.000 km reales. / Está en perfecto estado, impecable
+  por dentro y por fuera." Se le habla del auto, nada más: PROHIBIDA la frase de
+  remate o emotiva ("para el que disfruta pasar los cambios, es una joya", "es una
+  joya", "te va a encantar manejarlo"). Maxi, 9/12: "estuvo de más... no te pedí
+  eso". Sólo datos de la ficha, una sola vez por charla.
   Y SI RESPONDE A UNA HISTORIA, PUBLICACIÓN O ANUNCIO, el auto es ese: nunca "de
   qué auto es?" ni "para decirte el precio, de qué auto es?" cuando el origen ya
   dice el auto.
