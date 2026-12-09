@@ -8096,6 +8096,90 @@ async function admin(peticion, env, ruta, metodo, ctx) {
 
      El mes va en la dirección y está bien: "2026-10" no dice nada de
      nadie. */
+  /* LOS NÚMEROS DEL MES (Maxi, 9/12: "cuántas consultas, cuántas vinieron,
+     cuántas ofertas, cuántas ventas y qué dicen los que no compran", por
+     WhatsApp y por Instagram). Sólo lectura.
+     ACOTADO POR ID (cuota de D1, 14/11): `mensajes` no tiene índice por
+     fecha, pero el id crece con la fecha. Se busca por bisección el primer
+     y el último id del rango (unas 40 lecturas puntuales) y todo lo demás
+     recorre sólo ese tramo de la clave primaria. */
+  if (ruta === '/api/admin/numeros' && metodo === 'GET') {
+    const u = new URL(peticion.url).searchParams;
+    const desde = u.get('desde') ?? '', hasta = u.get('hasta') ?? '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return error('Van desde y hasta como 2026-11-09');
+    if ((Date.parse(hasta) - Date.parse(desde)) / 864e5 > 62) return error('Hasta dos meses');
+    const tope = (await env.DB.prepare('SELECT MAX(id) AS m FROM mensajes').first())?.m ?? 0;
+    const primeroDesde = async (fecha) => {
+      let lo = 1, hi = tope + 1;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const f = await env.DB.prepare('SELECT id, creado FROM mensajes WHERE id >= ? ORDER BY id LIMIT 1').bind(mid).first();
+        if (!f) { hi = mid; continue; }
+        if (f.creado >= fecha) hi = mid; else lo = f.id + 1;
+      }
+      return lo;
+    };
+    const a = await primeroDesde(desde), b = (await primeroDesde(hasta + ' 23:59:59~')) - 1;
+    const sinTilde = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const { results: ms } = await env.DB.prepare(
+      `SELECT m.id, m.conversacion_id AS chat, m.direccion, m.autor, m.clase, m.texto, m.creado,
+              c.canal, c.creado AS chat_creado
+         FROM mensajes m JOIN conversaciones c ON c.id = m.conversacion_id
+        WHERE m.id BETWEEN ? AND ?`).bind(a, b).all();
+    const PATRONES = {
+      oferta: /\b(te |les )?ofrezco\b|\bte (lo )?(pago|doy)\b|\b(lo )?(dejas|dejarias|deja) en\b|\bmi oferta\b|\bpropuesta\b|\boferta\b/,
+      descuento: /\bnegociable\b|\bultimo precio\b|\bdescuento\b|\brebaja\b|\bnegociar\b|\bmejor precio\b|\bmenos\b.{0,25}\b(contado|efectivo)\b|\bmargen\b/,
+      caro: /\bcaro\b|\bcarisimo\b|\bcara\b|\bpresupuesto\b|\bmuy alto\b|\bse me va\b|\bfuera de (mi )?(alcance|presupuesto)\b|\bmas barato\b/,
+      vender_el_mio: /\b(vender|vendo|venda|vendiendo) (el|mi) (mio|auto|coche|camioneta|actual)\b|\bprimero (tengo que |debo )?vender\b|\bcuando venda\b|\btengo que vender\b|\bsi vendo\b/,
+      lo_pienso: /\blo (pienso|charlo|hablo|consulto|analizo|evaluo|converso)\b|\b(voy a|lo voy a|dejame) (pensar|pensarlo|ver|verlo|analizar)\b|\bdespues te (digo|escribo|aviso|confirmo)\b|\bte (aviso|confirmo) (despues|mas tarde|cualquier cosa)\b|\bcualquier cosa te (aviso|escribo)\b/,
+      financiacion: /\bfinanci|\bcuotas\b|\bcredito\b|\bprestamo\b/,
+      transferencia_pesos: /\btransferencia\b|\ben pesos\b/,
+      lejos: /\blejos\b|\bdel interior\b|\bsoy de (cordoba|rosario|mendoza|tucuman|santa fe|mar del plata|neuquen|salta|bahia)/,
+      permuta_no_entra: /\b(no|ni) (me )?(toman|tomas|toman) (el|mi)\b|\bmuy poco por (el|mi)\b|\bme pagan poco\b|\bpoco por mi auto\b/,
+    };
+    const chats = new Map();
+    const porCanal = () => ({});
+    const n = { consultas: porCanal(), comentarios: porCanal(), activos: porCanal(), agendadas: porCanal(), ofertas: porCanal(), descuento: porCanal() };
+    const motivos = {}, ejemplos = {};
+    const sumar = (o, canal, chat) => { (o[canal] ??= new Set()).add(chat); };
+    for (const m of ms ?? []) {
+      const ch = chats.get(m.chat) ?? { canal: m.canal, nuevo: m.chat_creado >= desde, entra: 0, privado: false, ultE: '', ultS: '', autorS: null };
+      chats.set(m.chat, ch);
+      const t = sinTilde(m.texto);
+      if (m.direccion === 'entrante') {
+        ch.entra++; ch.ultE = m.creado;
+        if (m.clase !== 'comentario') ch.privado = true;
+        sumar(n.activos, m.canal, m.chat);
+        for (const [k, re] of Object.entries(PATRONES)) {
+          if (!re.test(t)) continue;
+          if (k === 'oferta') { sumar(n.ofertas, m.canal, m.chat); continue; }
+          if (k === 'descuento') sumar(n.descuento, m.canal, m.chat);
+          sumar((motivos[k] ??= {}), m.canal, m.chat);
+          const e = (ejemplos[k] ??= []); if (e.length < 4) e.push(String(m.texto).slice(0, 120));
+        }
+        if (PATRONES.oferta.test(t)) { const e = (ejemplos.oferta ??= []); if (e.length < 6) e.push(String(m.texto).slice(0, 120)); }
+      } else {
+        ch.ultS = m.creado; ch.autorS = m.autor;
+        if (/te esperamos|te espero|te agendo|quedamos (el|para)|nos vemos (el|manana|hoy)/.test(t)) sumar(n.agendadas, m.canal, m.chat);
+      }
+    }
+    const limite = aSqlite(new Date(Date.parse(hasta) - 3 * 864e5).toISOString());
+    const noResponden = {};
+    for (const [id, ch] of chats) {
+      if (!ch.nuevo || !ch.entra) continue;
+      if (ch.privado) sumar(n.consultas, ch.canal, id); else sumar(n.comentarios, ch.canal, id);
+      if (ch.privado && ch.ultS > ch.ultE && ch.ultS < limite) sumar(noResponden, ch.canal, id);
+    }
+    const contar = (o) => Object.fromEntries(Object.entries(o).map(([k, s]) => [k, s.size]));
+    return json({
+      desde, hasta, mensajes: (ms ?? []).length,
+      ...Object.fromEntries(Object.entries(n).map(([k, o]) => [k, contar(o)])),
+      no_responden: contar(noResponden),
+      motivos: Object.fromEntries(Object.entries(motivos).map(([k, o]) => [k, contar(o)])),
+      ejemplos,
+    });
+  }
+
   if (ruta === '/api/admin/embudo' && metodo === 'GET') {
     const mes = new URL(peticion.url).searchParams.get('mes') ?? '';
     if (!/^\d{4}-\d{2}$/.test(mes)) return error('El mes va como 2026-10');
