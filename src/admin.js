@@ -722,6 +722,10 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 .vis-sacar--vino{ border-color:rgba(120,220,160,.55); color:#9be8b8 }
 .vis-sacar--cancelo{ border-color:rgba(255,255,255,.3) }
 .vis-sacar--novino{ border-color:rgba(255,130,130,.55); color:#ffadad }
+.vis-sacar--mover{ border-color:rgba(140,180,255,.5); color:#b9d0ff }
+.vis-fecha{ background:rgba(255,255,255,.06); color:inherit; border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:.25rem .4rem; font:inherit; font-size:.8rem; color-scheme:dark }
+.vis--novino{ opacity:.85 }
+.vis-estado--novino{ color:#ffadad }
 .vis-estado{ display:inline-flex; align-items:center; gap:.4rem; padding:.3rem .65rem; border-radius:999px;
   font-size:.66rem; font-weight:600; letter-spacing:.04em; white-space:nowrap; border:1px solid currentColor }
 .vis-estado::before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor }

@@ -7479,11 +7479,39 @@ async function admin(peticion, env, ruta, metodo, ctx) {
         auto: v?.auto ?? null, marcado: new Date().toISOString(),
       }].slice(-500));
     }
+    /* EL QUE NO VINO NO SE PIERDE (Maxi, 9/12: "le puse no vino y me avisó que viene
+       mañana a la tarde"). Sale del calendario, pero queda a mano unos días en
+       "No vinieron" para pasarlo a otro día con un clic. */
+    if (c?.resultado === 'no_vino') {
+      const v = ya.find((x) => x.chat === chat);
+      const nv = ((await leerEstado(env, 'visitas_no_vino'))?.valor ?? [])
+        .filter((x) => x.chat !== chat && Date.now() - Date.parse(x.marcado) < 7 * 24 * HORAS);
+      if (v) await guardarEstado(env, 'visitas_no_vino', [...nv, { ...v, marcado: new Date().toISOString() }].slice(-50));
+    }
     /* LA VISITA SACADA A MANO NO VUELVE EN EL RESUMEN (24/11, Claudio: se canceló y
        el resumen lo seguía poniendo "para confirmar"). Se recuerda unos días. */
     const canc = (await leerEstado(env, 'visitas_canceladas'))?.valor ?? {};
     canc[chat] = new Date().toISOString();
     await guardarEstado(env, 'visitas_canceladas', Object.fromEntries(Object.entries(canc).slice(-300)));
+    return json({ ok: true });
+  }
+
+  /* PASAR UNA VISITA A OTRO DÍA (Maxi, 9/12): una de la agenda o una que "No vino".
+     Conserva lo que viene a ver, lo que trae y las claves. Sin hora queda "a confirmar". */
+  if (ruta === '/api/admin/agenda/mover' && metodo === 'POST') {
+    const c = await peticion.json().catch(() => ({}));
+    const chat = entero(c?.chat, 1, 1e9);
+    if (!chat || !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(c?.visita ?? '')) return error('Faltan datos');
+    const ag = (await leerEstado(env, 'agenda'))?.valor ?? [];
+    const nv = (await leerEstado(env, 'visitas_no_vino'))?.valor ?? [];
+    const v = ag.find((x) => x.chat === chat) ?? nv.find((x) => x.chat === chat);
+    const fila = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?').bind(chat).first();
+    if (!v || !fila) return error('No encontré esa visita', 404);
+    await agendarVisita(env, fila, { visita: c.visita, auto: v.auto ?? null, condiciones: v.condiciones ?? null, motivo: v.motivo ?? null,
+      aConfirmar: c.visita.length <= 10, avisar: false, claves: v.claves ?? [] });
+    await guardarEstado(env, 'visitas_no_vino', nv.filter((x) => x.chat !== chat));
+    const canc = (await leerEstado(env, 'visitas_canceladas'))?.valor ?? {};
+    if (canc[chat]) await guardarEstado(env, 'visitas_canceladas', Object.fromEntries(Object.entries(canc).filter(([k]) => Number(k) !== chat)));
     return json({ ok: true });
   }
 
@@ -7617,6 +7645,8 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     return json({
       hoy: diaDeBsAs(),
       agenda: await Promise.all(agenda.map(conQuien)),
+      noVinieron: await Promise.all(((await leerEstado(env, 'visitas_no_vino'))?.valor ?? [])
+        .filter((x) => Date.now() - Date.parse(x.marcado) < 7 * 24 * HORAS).map(conQuien)),
       consultas: await Promise.all(consultas.map(conQuien)),
       buscados: await Promise.all(((await leerEstado(env, 'buscados'))?.valor ?? []).map(conQuien)),
       recordatorios: [
