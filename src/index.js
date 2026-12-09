@@ -2204,6 +2204,10 @@ async function imagenParaClaude(imagen) {
         return { type: 'image', source: { type: 'base64', media_type: tipo, data: aBase64Plano(bytes) } };
       }
     }
+    /* UNA HISTORIA EN VIDEO NO ES UNA FOTO (Maxi, 9/12, Víctor: respondió a la
+       historia del A5, el link era un video y el bot preguntó "de qué auto es").
+       Un video no se manda como imagen: se usa su tapa o lo que se dice. */
+    if (r.ok && /^video\//.test(tipo)) return null;
   } catch (e) {
     console.error('No se pudo bajar la imagen del posteo:', e?.message ?? e);
   }
@@ -2241,6 +2245,8 @@ async function deQueEs(env, clave, { texto = '', imagen = null, video = null } =
   ).all();
   const t = String(texto ?? '').toLowerCase();
   let res = null;
+  /* Si la imagen resultó ser un video, no se miró nada: no se guarda "general". */
+  let mirada = false;
 
   if (CLAVES_CONSIGNACION.test(t)) res = { tipo: 'consignacion' };
   else if (t) {
@@ -2254,6 +2260,8 @@ async function deQueEs(env, clave, { texto = '', imagen = null, video = null } =
     try {
       const client = clienteIA(env, 'De qué auto es el posteo');
       const fotoDelPosteo = imagen ? await imagenParaClaude(imagen) : null;
+      mirada = !!fotoDelPosteo;
+      if (imagen && !fotoDelPosteo && !video) video = imagen;
       const preguntar = async (dicho = '') => { const r = await client.messages.create({
         model: MODELO_CHARLA,
         max_tokens: 400,
@@ -2295,7 +2303,7 @@ Tiene que ser ese auto: misma marca y mismo modelo. Si es otro que no está en l
   /* UN POSTEO SIN MIRAR SU IMAGEN NO QUEDA COMO "general": se vuelve a probar.
      Vale igual para Instagram y para Facebook; un anuncio no tiene imagen
      que mirar, así que ese sí queda guardado. */
-  if (res.tipo === 'general' && !imagen && /^(ig|fb):/.test(clave)) return res;
+  if (res.tipo === 'general' && !mirada && /^(ig|fb):/.test(clave)) return res;
   guardadas[k] = res;
   await guardarEstado(env, 'publicaciones', Object.fromEntries(Object.entries(guardadas).slice(-400)));
   return res;
@@ -2453,12 +2461,16 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     let video = null;
     const clavePosteo = CLAVE_DE_RED(chat.canal, origen.media_id);
     const yaSabida = ((await leerEstado(env, 'publicaciones'))?.valor ?? {})[CLAVE_PUBLICACION(clavePosteo)];
-    if (!posteo || (!yaSabida && !imagen)) {
+    /* LA TAPA DE INSTAGRAM LE GANA AL LINK DE LA HISTORIA: ese link puede ser
+       el video entero, que no se deja mirar como foto (Víctor, 9/12, A5). Si
+       Instagram ya no la da (pasaron las 24 h), el video se escucha. */
+    if (!yaSabida && imagen && /\.mp4|video/i.test(imagen)) { video = imagen; imagen = null; }
+    if (!posteo || !yaSabida) {
       try {
         const m = await leerPublicacion(env, chat.canal, origen.media_id);
         posteo = posteo ?? m.texto;
-        imagen = imagen ?? m.imagen;
-        video = m.video;
+        imagen = m.imagen ?? imagen;
+        video = m.video ?? video;
       } catch (e) {
         console.error('No se pudo leer la publicación:', e?.message ?? e);
       }
