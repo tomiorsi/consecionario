@@ -718,6 +718,10 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 .vis-sacar{ border:1px solid rgba(255,255,255,.2); background:transparent; color:inherit; border-radius:999px;
   padding:.22rem .6rem; font:inherit; font-size:.64rem; opacity:.7; cursor:pointer; white-space:nowrap }
 .vis-sacar:hover{ opacity:1; background:rgba(255,255,255,.1) }
+.vis-botones{ display:flex; gap:.3rem; flex-wrap:wrap; justify-content:flex-end }
+.vis-sacar--vino{ border-color:rgba(120,220,160,.55); color:#9be8b8 }
+.vis-sacar--cancelo{ border-color:rgba(255,255,255,.3) }
+.vis-sacar--novino{ border-color:rgba(255,130,130,.55); color:#ffadad }
 .vis-estado{ display:inline-flex; align-items:center; gap:.4rem; padding:.3rem .65rem; border-radius:999px;
   font-size:.66rem; font-weight:600; letter-spacing:.04em; white-space:nowrap; border:1px solid currentColor }
 .vis-estado::before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor }

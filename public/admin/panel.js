@@ -1941,7 +1941,11 @@ function pintarCita(v) {
     (trae ? '<div class="vis-dato"><small>Trae</small><b>' + escapar(queTraeEntero(cond)) + '</b></div>'
       : /contado|compra directa/i.test(cond) ? '<div class="vis-dato"><small>Paga</small><b><i>Compra directa</i></b></div>' : '') +
     '<div class="vis-lado"><div class="vis-estado vis-estado--' + estado[0] + '">' + estado[1] + '</div>' +
-      '<button type="button" class="vis-sacar" data-sacar="' + v.chat + '">Ya vino / canceló</button></div>' +
+      '<div class="vis-botones">' +
+        '<button type="button" class="vis-sacar vis-sacar--vino" data-sacar="' + v.chat + '" data-resultado="vino">Vino</button>' +
+        '<button type="button" class="vis-sacar vis-sacar--cancelo" data-sacar="' + v.chat + '" data-resultado="cancelo">Canceló</button>' +
+        '<button type="button" class="vis-sacar vis-sacar--novino" data-sacar="' + v.chat + '" data-resultado="no_vino">No vino</button>' +
+      '</div></div>' +
     (claves.length ? '<ul class="vis-claves">' + claves.map((c) => '<li>' + escapar(c) + '</li>').join('') + '</ul>' : '') +
   '</article>';
 }
@@ -2073,7 +2077,7 @@ function pintarTablero() {
   $$('#tabCuerpo [data-sacar]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try {
-      await api('/api/admin/agenda/sacar', { method: 'POST', body: JSON.stringify({ chat: Number(b.dataset.sacar) }) });
+      await api('/api/admin/agenda/sacar', { method: 'POST', body: JSON.stringify({ chat: Number(b.dataset.sacar), resultado: b.dataset.resultado ?? null }) });
       tablero.agenda = tablero.agenda.filter((v) => String(v.chat) !== b.dataset.sacar);
       pintarTablero();
     } catch (err) { avisar(err.message, true); b.disabled = false; }
