@@ -2678,15 +2678,21 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
      va el link, si todavía no lo tiene. Quien pregunta dónde verlo ya
      está interesado. */
   /* "Quiero info" ya no trae fotos y link de una (Maxi, 29/11: "no mandes todo junto"). */
-  const loPide = /foto|video|imagen|link|ficha/i
-    .test(String(ultimo?.texto ?? '').replace(/\[[^\]]*\]/g, '')) || dato.ubicacion === true;
+  /* LO QUE ESCRIBIÓ DE UN TIRÓN, NO SÓLO EL ÚLTIMO (Maxi, 9/12, Fernando …6865: "Pasame
+     fotos" / "Por aca" / "O" / "Link" / "." en cinco mensajes; el último era un punto,
+     no se vio el pedido y le salió "Sí, claro!" sin link). Se lee todo lo suyo desde
+     nuestro último mensaje. */
+  const iNuestro = todosPrivados.map((m) => m.direccion).lastIndexOf('saliente');
+  const rafaga = todosPrivados.slice(iNuestro + 1).filter((m) => m.direccion === 'entrante')
+    .map((m) => String(m.texto ?? '')).join(' ').replace(/\[[^\]]*\]/g, '');
+  const loPide = /foto|video|imagen|link|ficha/i.test(rafaga) || dato.ubicacion === true;
   /* SI PIDE FOTOS, SALEN FOTOS AUNQUE EL MODELO NO HAYA PUESTO "ficha_de" (Maxi, 4/12,
      Carlos …6062: pidió fotos del interior del Lexus, le salió "Sí, claro!" y después
      "Ya te van a llegar las fotos." sin ninguna foto). Si falta el número, el auto sale
      de lo que escribió él o del anuncio por el que vino: marca o modelo de nuestro stock. */
-  const pideFotos = /foto|imagen|im[aá]gen/i.test(String(ultimo?.texto ?? '').replace(/\[[^\]]*\]/g, ''));
+  const pideFotos = /foto|imagen|im[aá]gen/i.test(rafaga);
   let auto = loPide ? (autos ?? []).find((a) => a.id === dato.ficha_de) : null;
-  if (!auto && pideFotos) auto = autoDeLaCharla(autos, todosPrivados, chat);
+  if (!auto && (pideFotos || /link|ficha/i.test(rafaga))) auto = autoDeLaCharla(autos, todosPrivados, chat);
 
   /* La frase del link la pone `conPresentacion`: si el modelo también la
      escribe, sale dos veces. */
@@ -3335,9 +3341,12 @@ async function mandarRespuesta(env, chat, {
      fotos del interior"). Aunque el link salga en esta misma respuesta: primero las
      fotos y después el link. Si pide el interior, salen fotos del interior y no el video. */
   if (autoId) {
-    const ultimoDel = (await env.DB.prepare(
-      `SELECT texto FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante' ORDER BY id DESC LIMIT 1`
-    ).bind(chat.id).first())?.texto ?? '';
+    /* También acá, todo lo que escribió de un tirón (caso Fernando, 9/12). */
+    const { results: susUltimos } = await env.DB.prepare(
+      `SELECT direccion, texto FROM mensajes WHERE conversacion_id = ? ORDER BY id DESC LIMIT 12`
+    ).bind(chat.id).all();
+    const hasta = (susUltimos ?? []).findIndex((m) => m.direccion === 'saliente');
+    const ultimoDel = (susUltimos ?? []).slice(0, hasta < 0 ? undefined : hasta).map((m) => String(m.texto ?? '')).join(' ');
     const pidio = /foto|video|imagen|im[aá]gen/i.test(String(ultimoDel));
     const interior = /interior|adentro|tapizado|butaca|asiento|tablero|habit[aá]culo/i.test(String(ultimoDel));
     if (pidio && (interior || !link)) {
