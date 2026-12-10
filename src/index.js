@@ -3612,6 +3612,17 @@ export class Envios extends DurableObject {
           `SELECT 1 FROM mensajes WHERE conversacion_id = ?
               AND direccion = 'entrante' AND id > ? LIMIT 1`
         ).bind(paso.chat.id, paso.visto).first();
+        /* ANTES DE CADA MENSAJE DEL BOT EN INSTAGRAM O MESSENGER, SE MIRA SI ESCRIBIÓ
+           ALGUIEN DEL EQUIPO (Maxi, 10/12, con Marcelo: él preguntó "Tenés fotos??" y
+           3 segundos después el bot preguntó lo mismo). El eco de Meta tarda unos
+           segundos en marcar el chat como del equipo; esto no espera al eco: le
+           pregunta a Meta la charla. Si entró una persona, la cola se corta. */
+        const entroElEquipo = !escribio && paso.autor === 'ia'
+          && (paso.chat.canal === 'instagram' || paso.chat.canal === 'messenger')
+          && await anotarAlEquipoDeMeta(this.env, paso.chat).catch((e) => {
+            console.error('No se pudo mirar la charla en Meta antes de mandar:', e?.message ?? e);
+            return false;
+          });
         const humanoAhora = (await this.env.DB
           .prepare('SELECT humano FROM conversaciones WHERE id = ?')
           .bind(paso.chat.id).first())?.humano ? 1 : 0;
@@ -3619,7 +3630,7 @@ export class Envios extends DurableObject {
         const cfgCola = await configDelBot(this.env);
         const frenado = paso.autor === 'ia' && !cfgCola.prueba
           && (!cfgCola.encendida || (paso.chat.canal === 'instagram' && !cfgCola.instagram));
-        const sigue = !escribio && !frenado &&
+        const sigue = !escribio && !frenado && !entroElEquipo &&
           (paso.autor !== 'ia' || humanoAhora <= (paso.humanoAntes ?? 0));
         if (sigue && paso.plantilla) {
           /* POSVENTA: texto libre si la persona escribió hace menos de 23
