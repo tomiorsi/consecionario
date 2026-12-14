@@ -4828,7 +4828,7 @@ async function avisarInstagramAMaxi(env, chat, motivo) {
 }
 
 /* ── LA NOCHE ANTES DE LA VISITA (Maxi, 6/11, antes era a la mañana) ──
-   El día anterior a las 20 se le confirma la visita del día siguiente: si
+   El día anterior a las 17 (antes 20, Maxi 14/12) se le confirma la visita del día siguiente: si
    sigue en pie, confirmás día y hora, que los estamos esperando. Y a
    nosotros, la agenda al día. Clientes tibios, sin ser pesados: UN mensaje.
    - Al cliente: texto libre si la ventana de 24 h está abierta; si no,
@@ -4857,7 +4857,7 @@ async function laVisitaSigueEnPie(env, chatId, v) {
         type: 'object', additionalProperties: false,
         properties: { sigue: { type: 'boolean' }, motivo: { type: 'string' } },
         required: ['sigue', 'motivo'] } } },
-      messages: [{ role: 'user', content: `Una concesionaria tiene agendada esta visita: ${v.visita}${v.auto ? `, para ver el ${v.auto}` : ''}. Mañana a la noche le va a escribir al cliente para confirmarla. Leé los últimos mensajes de la charla y decidí si la visita SIGUE EN PIE tal como está agendada.\n\n"sigue": false si el cliente la canceló, dijo que no puede o no va, pidió pasarla a otro día u hora, si el equipo o el bot le dijeron que no venga o la reprogramaron, si ya vino, o si no queda claro. Sólo true si nada en la charla contradice la visita.\n"motivo": una frase corta en castellano para el dueño (ej. "canceló el jueves: 'al final no puedo ir'"; "sigue en pie").\n\nCHARLA:\n${charla}` }],
+      messages: [{ role: 'user', content: `Una concesionaria tiene agendada esta visita: ${v.visita}${v.auto ? `, para ver el ${v.auto}` : ''}. El día anterior a la visita le va a escribir al cliente para confirmarla. Leé los últimos mensajes de la charla y decidí si la visita SIGUE EN PIE tal como está agendada.\n\n"sigue": false si el cliente la canceló, dijo que no puede o no va, pidió pasarla a otro día u hora, si el equipo o el bot le dijeron que no venga o la reprogramaron, si ya vino, o si no queda claro. Sólo true si nada en la charla contradice la visita.\n"motivo": una frase corta en castellano para el dueño (ej. "canceló el jueves: 'al final no puedo ir'"; "sigue en pie").\n\nCHARLA:\n${charla}` }],
     });
     const dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
     return { sigue: dato.sigue === true, motivo: String(dato.motivo ?? '').slice(0, 200) || 'no queda claro, confirmale vos.' };
@@ -4892,14 +4892,11 @@ async function confirmarVisitasDeManana(env) {
       lineas.push(`${fichaDeVisita(v)}\nConfirmó hoy: no le mandé el recordatorio.`);
       continue;
     }
-    /* SI LO HABLÓ EL EQUIPO, NO SE CONFIRMA (Maxi, 27/11: "si yo hablé con un
-       cliente para que no venga no le escribas para confirmar visita"). Si una
-       persona del equipo escribió en el chat esta semana, el bot no le manda la
-       confirmación: la visita la maneja el equipo. */
-    if (!v.confirmacion && await loAtendioElEquipo(env, c.id)) {
-      lineas.push(`${fichaDeVisita(v)}\nLo habló el equipo: no le mandé la confirmación.`);
-      continue;
-    }
+    /* A TODOS LOS QUE VIENEN, AUNQUE LOS HAYA ATENDIDO EL EQUIPO (Maxi, 14/12:
+       "le mandás confirmación a todos los que vienen el jueves. Sea por
+       WhatsApp, Instagram o Messenger"). Lo del 27/11 ("si yo hablé con un
+       cliente para que no venga no le escribas") lo cubre la lectura de la
+       charla de abajo: si el equipo le dijo que no venga o la movió, no sale. */
     /* ANTES DE CONFIRMAR, LEER LA CHARLA (Maxi, 27/11: "antes de confirmar una
        visita mirá los últimos mensajes con el cliente. Quizás cancelamos o
        canceló él"). Si se canceló, se movió o no queda claro, no sale nada. */
@@ -6916,8 +6913,10 @@ export default {
        ni la lista de las 8, ni el resumen de las 8:30, ni el repaso de las 21, ni el
        resumen de las 23. Se arman a pedido (/api/admin/lista-del-dia, /resumen,
        /resumen-noche). */
-    /* LAS 20 EN BUENOS AIRES: se confirman las visitas de mañana (Maxi, 6/11). */
-    if (hora === 23 && minutoDelReloj < 5) {
+    /* LAS 17 EN BUENOS AIRES: se confirman las visitas de mañana (Maxi, 14/12:
+       "día miércoles 5 de la tarde le mandás confirmación a todos los que vienen
+       el jueves"; antes era a las 20, 6/11). Así hay tiempo de reacomodar. */
+    if (hora === 20 && minutoDelReloj < 5) {
       await confirmarVisitasDeManana(env).catch((e) =>
         anotarAviso(env, `No pude confirmar las visitas de mañana: ${String(e?.message ?? e).slice(0, 200)}`));
     }
