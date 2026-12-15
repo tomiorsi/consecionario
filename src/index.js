@@ -3181,7 +3181,7 @@ const UBICACION_WHATSAPP = {
    Maxi sigue las charlas por WhatsApp (28/10). El bot le dice con
    amabilidad que sigan por ahí, y el link va fijo, en su propio mensaje:
    es el mismo número del botón del sitio (public/wa.js). */
-const A_WHATSAPP = 'https://wa.me/5491176774237';
+const A_WHATSAPP = 'https://wa.me/5491176703813';
 
 /* EL ORDEN DE LOS MENSAJES: lo que se cuenta, después lo fijo (el link
    del auto, la ubicación) y al final la pregunta, si la última parte es
