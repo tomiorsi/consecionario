@@ -2112,7 +2112,7 @@ function historialParaClaude(mensajes) {
           + 'info y precio de ese auto, y el PRECIO tiene que estar sí o sí en tu respuesta (no hace falta que '
           + 'vaya primero). Si el anuncio de arriba dice el auto, es ESE: nunca "qué auto estás buscando?". '
           + 'Si no hay ningún dato del auto, preguntá con naturalidad por cuál auto escribe, para pasarle el precio. '
-          + 'El precio va justo antes de la pregunta de compra directa o vehículo para entregar.]'
+          + 'El precio va justo antes de la pregunta final.]'
       : m.texto ? `${NO_ES_TEXTO[m.tipo] ?? NO_ES_TEXTO.otro} Escribió: «${m.texto}»`
       : (NO_ES_TEXTO[m.tipo] ?? NO_ES_TEXTO.otro);
     if (!contenido) continue;
@@ -3013,7 +3013,7 @@ async function mandarUno(env, chat, texto, { comentarioId = null } = {}) {
         10 s
      https://www.mannaselected.com.ar/auto/...
         12 s
-     La estabas viendo para compra directa o tenés algún vehículo ...
+     Qué te pareció?
 
    EL LINK NO SE REPITE: si ya se mandó en esta conversación, no vuelve a
    salir. Repetirlo es justo lo que delata a un robot.
@@ -3377,18 +3377,18 @@ async function mandarRespuesta(env, chat, {
      pensando para compra directa o tenés un vehículo para entregar, va después
      del link. Lo último tiene que ser la pregunta porque es como el call to
      action"). Si el link sale más tarde (a los 4 minutos), la pregunta se saca
-     de esta respuesta y sale después del link, con las mismas palabras. */
-  let preguntaParaDespues = null;
+     de esta respuesta y sale después del link.
+     DESDE EL 15/12 ESA PREGUNTA ES "Qué te pareció?" (Maxi: "cuando mandemos el
+     link, en reemplazo a la pregunta... vamos a preguntar qué te pareció"). Si el
+     modelo igual escribe la de compra directa junto con un link, se cambia acá. */
+  const esLaPregunta = /[^.!?\n]*(compra directa[^?]*|qué te pareció\s*)\?/i;
+  if (autor === 'ia' && link) partes = partes.map((t) => t.replace(esLaPregunta, (q) => (/^\s/.test(q) ? ' ' : '') + PREGUNTA_TRAS_EL_LINK));
   const autoDelLink = autor === 'ia' && !link ? await autoParaLinkYPregunta(env, chat, partes[0] ?? '') : null;
   if (autoDelLink) {
-    const esLaPregunta = /[^.!?\n]*(compra directa|para entregar)[^?]*\?/i;
     const conPregunta = partes.findIndex((t) => esLaPregunta.test(t));
     if (conPregunta >= 0) {
       const sin = partes.map((t, n) => n === conPregunta ? t.replace(esLaPregunta, '').trim() : t).filter(Boolean);
-      if (sin.length) {
-        preguntaParaDespues = partes[conPregunta].match(esLaPregunta)[0].trim();
-        partes = sin;
-      }
+      if (sin.length) partes = sin;
     }
   }
   /* El plan: qué sale y cuánto se espera ANTES de cada cosa. */
@@ -3422,16 +3422,15 @@ async function mandarRespuesta(env, chat, {
       resto, autor, visto, humanoAntes);
   }
   if (autoDelLink) {
-    try { await programarLinkYPregunta(env, chat, autoDelLink, textos, preguntaParaDespues); }
+    try { await programarLinkYPregunta(env, chat, autoDelLink, textos); }
     catch (e) { console.error('No se pudo programar el link:', e?.message ?? e); }
   }
   return { partes: pasos.length };
 }
 
 /* EL LINK A LOS 4 MINUTOS Y LA PREGUNTA (Maxi, 26/11: "vos le das la
-   respuesta corta, a los 4 minutos le mandás el link. Y si no te dijo nada
-   antes sobre si lo está evaluando para compra directa o tiene un vehículo
-   para entregar, se lo preguntamos"). Va en su propia cola (`seguir-`),
+   respuesta corta, a los 4 minutos le mandás el link"). Después del link va
+   "Qué te pareció?" (Maxi, 15/12). Va en su propia cola (`seguir-`),
    así una respuesta nueva del bot no la pisa; y si el cliente escribe en
    esos 4 minutos, no sale: lo que dijo lo contesta el bot. Una sola vez por
    chat, sólo si todavía no le mandamos el link de ningún auto y si lo que
@@ -3442,8 +3441,8 @@ export function esQuejaDePrecio(texto) {
   return /dubai|en pedo|re caro|muy caro|qué caro|que caro|carisimo|carísimo|no lo vale|una locura|un robo|chorros|flasharon|deliran|delirio/.test(t)
     || (/precio|usd|lucas|palos|mil/.test(t) && /🤣|😂|jaja|jsjs|caro/.test(t));
 }
-const PREGUNTA_COMPRA_O_ENTREGA = (nombre, femenino) =>
-  `${nombre ? `${nombre}, l` : 'L'}${femenino ? 'a' : 'o'} estás evaluando para compra directa o tenés un vehículo para entregar?`;
+/* Lo que se pregunta después del link de un auto (Maxi, 15/12). */
+const PREGUNTA_TRAS_EL_LINK = 'Qué te pareció?';
 
 async function autoNombradoEnLaCharla(env, chatId, loQueVaASalir = '') {
   const { results: dichos } = await env.DB.prepare(
@@ -3459,22 +3458,6 @@ async function autoNombradoEnLaCharla(env, chatId, loQueVaASalir = '') {
     return clave.length >= 2 && new RegExp(`(^|[^a-z0-9])${clave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(charla);
   });
   return nombrados.length === 1 ? nombrados[0] : null;
-}
-
-/* Ya sabemos si es compra directa o si trae auto: lo dijo él, ya se lo
-   preguntamos, o el chat ya es para tasar. */
-async function yaSabemosSiEntrega(env, chatId) {
-  const c = await env.DB.prepare('SELECT nota FROM conversaciones WHERE id = ?').bind(chatId).first();
-  if (String(c?.nota ?? '').startsWith('Para tasar')) return true;
-  const { results } = await env.DB.prepare(
-    `SELECT direccion, texto FROM mensajes WHERE conversacion_id = ? ORDER BY id DESC LIMIT 40`
-  ).bind(chatId).all();
-  return (results ?? []).some((m) => {
-    const t = String(m.texto ?? '').toLowerCase();
-    return m.direccion === 'entrante'
-      ? /permuta|entreg|parte de pago|tengo (un|una|el|la|mi)|mi auto|mi camioneta|contado|efectivo|compra directa|sin permuta|no tengo auto|no tengo para/.test(t)
-      : /para entregar|compra directa|en permuta|como parte de pago/.test(t) && /\?/.test(t);
-  });
 }
 
 /* El auto cuyo link sale a los 4 minutos, o null si no va. No guarda nada. */
@@ -3499,26 +3482,17 @@ async function autoParaLinkYPregunta(env, chat, loQueVaASalir = '') {
   return await autoNombradoEnLaCharla(env, chat.id, loQueVaASalir);
 }
 
-async function programarLinkYPregunta(env, chat, auto, planeados = [], pregunta = null) {
+async function programarLinkYPregunta(env, chat, auto, planeados = []) {
   const hechos = (await leerEstado(env, 'link_y_pregunta'))?.valor ?? {};
   if (hechos[chat.id]) return;
   hechos[chat.id] = new Date().toISOString();
   await guardarEstado(env, 'link_y_pregunta', Object.fromEntries(Object.entries(hechos).slice(-500)));
-  /* Sin nombre: el del perfil puede ser un apodo ("pollo lolo 2"). */
-  const nombre = null;
-  const femenino = /\b(gla|camioneta|hilux|ranger|amarok|ecosport|tracker)\b/i.test(`${auto.modelo}`);
   const pasos = [{ texto: SITIO + enlaceDe(auto), espera: ESPERA_LINK_Y_PREGUNTA }];
   /* LA PREGUNTA UNA SOLA VEZ (Maxi, 2/12, caso 3559-4526: salió antes y después del
      link). Lo que esta misma respuesta tiene en la cola todavía no está en la base:
      si ya la trae, después del link no va nada más. */
-  const yaLaTrae = planeados.some((t) => /compra directa|para entregar/i.test(String(t ?? '')));
-  if (pregunta) {
-    pasos.push({ texto: pregunta, espera: PAUSA_TRAS_EL_LINK });
-  } else if (!yaLaTrae) {
-    pasos.push(await yaSabemosSiEntrega(env, chat.id)
-      ? { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }
-      : { texto: PREGUNTA_COMPRA_O_ENTREGA(nombre, femenino), espera: PAUSA_TRAS_EL_LINK });
-  }
+  const yaLaTrae = planeados.some((t) => /qué te pareció/i.test(String(t ?? '')));
+  if (!yaLaTrae) pasos.push({ texto: PREGUNTA_TRAS_EL_LINK, espera: PAUSA_TRAS_EL_LINK });
   const visto = (await env.DB.prepare(
     `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
   ).bind(chat.id).first())?.n ?? 0;
@@ -5796,18 +5770,11 @@ async function linkACallados(env) {
       `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
     ).bind(c.id).first())?.n ?? 0;
     /* Y A LOS 5-10 MINUTOS, LA PREGUNTA (Maxi, 27/11: "si no, es una cagada,
-       porque la dejás ahí medio muerto al flaco"). Sólo si no la hicimos ya y
-       no dijo cómo compra. Si contesta antes, la cola se corta sola. */
-    const { results: todo } = await env.DB.prepare(
-      `SELECT direccion, texto FROM mensajes WHERE conversacion_id = ? ORDER BY creado, id`
-    ).bind(c.id).all();
-    const yaPreguntada = (todo ?? []).some((m) => m.direccion === 'saliente' && /compra directa/i.test(String(m.texto ?? '')));
-    const dijo = (todo ?? []).filter((m) => m.direccion === 'entrante').map((m) => m.texto ?? '').join(' ');
+       porque la dejás ahí medio muerto al flaco"). Desde el 15/12 es "Qué te
+       pareció?". Si contesta antes, la cola se corta sola. */
     const pasos = [{ texto: SITIO + enlaceDe(nombrados[0]), espera: 0 },
-      { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }];
-    if (!yaPreguntada && !/permuta|entregar|tengo (un|una)|mi auto|mi camioneta|compra directa|contado|efectivo|en mano/i.test(dijo)) {
-      pasos.push({ texto: 'La estás evaluando para compra directa o tenés algún vehículo para entregar?', espera: conVaivén(6 * 60 * 1000) });
-    }
+      { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK },
+      { texto: PREGUNTA_TRAS_EL_LINK, espera: conVaivén(6 * 60 * 1000) }];
     await env.ENVIOS.get(env.ENVIOS.idFromName(`link-${c.id}`))
       .encolar({ id: c.id, canal: c.canal, externo_id: c.externo_id }, pasos, 'ia', visto, 0);
   }
