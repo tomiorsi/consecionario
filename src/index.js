@@ -7998,6 +7998,11 @@ async function admin(peticion, env, ruta, metodo, ctx) {
 
     await probar('quien_soy', '/me?fields=id,username,followers_count,media_count');
 
+    /* SI ESTA LLAVE PUEDE PUBLICAR (16/12: los reels de prueba de todos
+       los días). Sólo pregunta cuántas publicaciones van hoy: si falta
+       el permiso `instagram_business_content_publish`, lo dice acá. */
+    await probar('puede_publicar', '/me/content_publishing_limit?fields=quota_usage,config');
+
     /* QUÉ MÉTRICAS EXISTEN DE VERDAD. Los nombres cambiaron entre
        versiones de la API —`impressions` se fue, `plays` pasó a
        `views`— así que en vez de suponer, se piden y el que no exista
