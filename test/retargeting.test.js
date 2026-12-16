@@ -8,6 +8,7 @@ import {
 } from '../src/retargeting-reglas.js';
 import { limpiarIA } from '../src/filtro-ia.js';
 import { mismaPregunta } from '../src/preguntas.js';
+import { correrProgramadas, repartir, pedidoDe } from '../src/programadas.js';
 
 const imprimir = typeof console !== 'undefined' ? (...a) => console.log(...a) : (...a) => print(...a);
 let fallas = 0, total = 0;
@@ -20,6 +21,58 @@ function ok(cond, nombre) {
 ok(mismaPregunta('BMW 325i: tiene techo solar?', 'BMW 325i: Tiene techo solar'), 'misma pregunta');
 ok(!mismaPregunta('BMW 325i: tiene techo solar?', 'BMW M240i: tiene techo solar?'), 'otro auto, otra pregunta');
 ok(!mismaPregunta('BMW 325i: tiene techo solar?', 'BMW 325i: tiene cámara trasera?'), 'otro tema, otra pregunta');
+
+/* LO PROGRAMADO EN INSTAGRAM: a la hora, en orden, nunca dos veces. */
+{
+  const T = Date.parse('2026-12-17T10:00:00Z');
+  const una = (o) => ({ id: o.nombre, tipo: 'STORIES', clave: `programadas/${o.nombre}.mp4`, orden: 0,
+    cuando: new Date(T).toISOString(), estado: 'espera', texto: '', ...o });
+  const mundo = (lista, ig) => {
+    const w = { lista, avisos: [], publicados: [], estados: {}, n: 0 };
+    w.h = {
+      sitio: 'https://x', leer: async () => w.lista, guardar: async (l) => { w.lista = l; },
+      avisar: async (t) => { w.avisos.push(t); }, borrar: async () => {}, dormir: async () => {},
+      ig: ig ? (c, o) => ig(w, c, o) : async (c, o) => {
+        if (c === '/me/media') return { id: `c${++w.n}` };
+        if (c === '/me/media_publish') { w.publicados.push(JSON.parse(o.body).creation_id); return { id: 'm' }; }
+        return { status_code: w.estados[c.slice(1).split('?')[0]] ?? 'FINISHED' };
+      },
+    };
+    return w;
+  };
+  const estadoDe = (w, id) => w.lista.find((p) => p.id === id).estado;
+
+  let w = mundo([una({ nombre: 'b', orden: 2, contenedor: 'B' }), una({ nombre: 'a', orden: 1, contenedor: 'A' }),
+    una({ nombre: 'luego', cuando: new Date(T + 30 * 6e4).toISOString() }),
+    una({ nombre: 'lejos', cuando: new Date(T + 5 * 36e5).toISOString() })]);
+  await correrProgramadas(w.h, { ahora: T });
+  ok(w.publicados.join() === 'A,B', 'publica en orden');
+  ok(estadoDe(w, 'a') === 'publicada' && estadoDe(w, 'luego') === 'espera', 'la de después espera');
+  ok(w.lista.find((p) => p.id === 'luego').contenedor && !w.lista.find((p) => p.id === 'lejos').contenedor, 'prepara sólo la próxima');
+  await correrProgramadas(w.h, { ahora: T });
+  ok(w.publicados.length === 2, 'no publica dos veces');
+
+  w = mundo([una({ nombre: 'a', contenedor: 'A' })]); w.estados.A = 'PUBLISHED';
+  await correrProgramadas(w.h, { ahora: T });
+  ok(!w.publicados.length && estadoDe(w, 'a') === 'publicada', 'si ya salió, sólo se anota');
+
+  w = mundo([una({ nombre: 'a', contenedor: 'A' })]); w.estados.A = 'EXPIRED';
+  await correrProgramadas(w.h, { ahora: T });
+  ok(w.publicados.join() === 'c1', 'si se venció la preparada, arma otra');
+
+  w = mundo([una({ nombre: 'a' })], async () => { throw new Error('caído'); });
+  await correrProgramadas(w.h, { ahora: T });
+  ok(estadoDe(w, 'a') === 'espera' && w.lista[0].error === 'caído', 'si falla, queda para la próxima vuelta');
+  await correrProgramadas(w.h, { ahora: T + 4 * 36e5 });
+  ok(estadoDe(w, 'a') === 'vencida' && w.avisos.length === 1, 'a las 3 horas se da por perdida y avisa');
+
+  w = mundo([una({ nombre: 'a' })]);
+  await correrProgramadas(w.h, { ahora: T, publicar: false });
+  ok(!w.publicados.length && estadoDe(w, 'a') === 'espera', 'preparar no publica');
+  ok(repartir([una({ nombre: 'a', estado: 'publicada' })], T).salen.length === 0, 'lo publicado no vuelve a salir');
+  ok(pedidoDe(una({ nombre: 'r', tipo: 'TRIAL_REEL', texto: 'Hola' }), 'https://x').trial_params.graduation_strategy === 'MANUAL', 'reel de prueba');
+  ok(!('trial_params' in pedidoDe(una({ nombre: 'h' }), 'https://x')), 'la historia no es de prueba');
+}
 
 /* ── 1. El filtro de bajas ── */
 const bajas = [

@@ -28,6 +28,7 @@ import { PANEL } from './admin.js';
 import { instruccionesDelBot } from './instrucciones.js';
 import * as RT from './retargeting.js';
 import { mismaPregunta } from './preguntas.js';
+import { correrProgramadas, TIPOS_IG } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
@@ -1753,6 +1754,20 @@ async function guardarEstado(env, clave, valor) {
      ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor, cuando = excluded.cuando`
   ).bind(clave, JSON.stringify(valor)).run();
 }
+
+/* Las manos de `programadas.js`: lo que sale solo en Instagram. */
+const ayudasProgramadas = (env) => ({
+  sitio: SITIO,
+  ig: (camino, opciones) => igLlamar(env, camino, opciones),
+  leer: async () => (await leerEstado(env, 'programadas'))?.valor ?? [],
+  guardar: (lista) => guardarEstado(env, 'programadas', [
+    ...lista.filter((p) => p.estado !== 'espera').slice(-60),
+    ...lista.filter((p) => p.estado === 'espera'),
+  ]),
+  avisar: (texto) => anotarAviso(env, texto),
+  borrar: (clave) => env.FOTOS.delete(clave),
+  dormir: (ms) => new Promise((listo) => setTimeout(listo, ms)),
+});
 
 /* RESERVA DESDE EL PANEL. Se anota o se saca de `estado.reservados`.
    Si estaba reservado y vuelve a publicado, es que se cayó la reserva:
@@ -6921,6 +6936,13 @@ export default {
     await guardarEstado(env, 'reloj', { cuando: new Date().toISOString(), hora, minuto: minutoDelReloj })
       .catch(() => {});
 
+    /* INSTAGRAM, A LA HORA (16/12): historias y reels de prueba. Va antes
+       que lo que tarda, para que el de las 7 salga a las 7. */
+    if (env.META_IG_TOKEN) {
+      try { await correrProgramadas(ayudasProgramadas(env)); }
+      catch (e) { console.error('Instagram programado:', e?.message ?? e); }
+    }
+
 
     const minuto = new Date(evento.scheduledTime ?? Date.now()).getUTCMinutes();
 
@@ -7987,6 +8009,57 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     if (d?.error) salida.en_meta = d.error;
 
     return json(salida);
+  }
+
+  /* LO PROGRAMADO EN INSTAGRAM (src/programadas.js). El video viene
+     crudo en el cuerpo; los datos, en la dirección: no hay nada de
+     personas, son publicaciones propias. */
+  if (ruta === '/api/admin/programadas' && metodo === 'GET') {
+    return json(await ayudasProgramadas(env).leer());
+  }
+  if (ruta === '/api/admin/programadas' && metodo === 'POST') {
+    const q = new URL(peticion.url).searchParams;
+    const tipo = q.get('tipo');
+    const cuando = new Date(q.get('cuando') || '');
+    if (!TIPOS_IG.includes(tipo)) return error('Ese tipo no existe');
+    if (Number.isNaN(+cuando) || +cuando < Date.now()) return error('Esa hora no sirve');
+    if (cuando.getUTCMinutes() % 30) return error('Sólo en punto o y media');
+    if (peticion.headers.get('content-type') !== 'video/mp4' || !peticion.body) return error('Falta el video');
+    if (Number(peticion.headers.get('content-length') || 0) > 60 * 1024 * 1024) return error('El video pesa demasiado');
+    const h = ayudasProgramadas(env);
+    const id = crypto.randomUUID();
+    const clave = `programadas/${id}.mp4`;
+    await env.FOTOS.put(clave, peticion.body, { httpMetadata: { contentType: 'video/mp4' } });
+    const nueva = {
+      id, tipo, clave, cuando: cuando.toISOString(), orden: Number(q.get('orden')) || 0,
+      nombre: String(q.get('nombre') || '').slice(0, 80), texto: String(q.get('texto') || '').slice(0, 500),
+      estado: 'espera',
+    };
+    await h.guardar([...(await h.leer()), nueva]);
+    return json(nueva, 201);
+  }
+  /* Adelantar la preparación (Instagram guarda el video 24 h): sirve para
+     saber hoy si el de mañana va a andar. No publica nada. */
+  if (ruta === '/api/admin/programadas/preparar' && metodo === 'POST') {
+    const h = ayudasProgramadas(env);
+    await correrProgramadas(h, { antes: 20 * 60 * 60 * 1000, publicar: false });
+    const salida = [];
+    for (const p of await h.leer()) {
+      if (p.estado !== 'espera' || (!p.contenedor && !p.error)) continue;
+      const e = p.contenedor ? await h.ig(`/${p.contenedor}?fields=status_code,status`).catch((x) => ({ status: x.message })) : null;
+      salida.push({ nombre: p.nombre, cuando: p.cuando, error: p.error ?? null, instagram: e?.status_code ?? null, detalle: e?.status ?? null });
+    }
+    return json(salida);
+  }
+  const programada = ruta.match(/^\/api\/admin\/programadas\/([0-9a-f-]{36})$/);
+  if (programada && metodo === 'DELETE') {
+    const h = ayudasProgramadas(env);
+    const lista = await h.leer();
+    const p = lista.find((x) => x.id === programada[1] && x.estado === 'espera');
+    if (!p) return error('Esa no está en espera', 404);
+    await h.guardar(lista.filter((x) => x.id !== p.id));
+    await env.FOTOS.delete(p.clave);
+    return json({ borrada: p.nombre });
   }
 
   if (ruta === '/api/admin/instagram/diagnostico' && metodo === 'GET') {
