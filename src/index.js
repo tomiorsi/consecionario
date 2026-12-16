@@ -4931,9 +4931,10 @@ async function confirmarVisitasDeManana(env) {
     ).bind(c.id).first());
     if (!enviada && abierta && !v.aConfirmar && canalActivo(cfgVisitas, c.canal)) {
       const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
-      const libre = `Hola! Te escribo para confirmar que ${cuandoEs}`
-        + `${hora ? ` a las ${hora}` : ''} te esperamos en el salón, en Pje. Lanín 154, Barracas`
-        + `${v.auto ? `, para ver el ${v.auto}` : ''}. Tenés algún inconveniente para venir?`;
+      /* EL TEXTO LO ELIGIÓ MAXI (16/12): "Te espero con el [modelo] listo". Sin
+         preguntar: da la visita por hecha. */
+      const libre = `Hola! ${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}${hora ? ` a las ${hora}` : ''} te espero`
+        + `${v.auto ? ` con el ${v.auto} listo` : ''}, en Pje. Lanín 154, Barracas.`;
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
