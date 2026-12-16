@@ -749,6 +749,7 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 .nosupo-form{ margin-top:.7rem; display:flex; flex-direction:column; gap:.5rem }
 .nosupo-form textarea{ width:100%; box-sizing:border-box; min-height:4rem; resize:vertical; background:rgba(255,255,255,.06); color:inherit;
   border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:.5rem .6rem; font:inherit; font-size:1rem }
+.nosupo-form textarea::placeholder{ color:inherit; opacity:.7 }
 .nosupo-form .tarjeta-acciones{ margin-top:0; gap:.5rem; flex-wrap:wrap }
 .tab-vacio{ padding:2rem; text-align:center; opacity:.65; font-size:.9rem }
 .resumen-tab{ padding:1.2rem 1.4rem; white-space:pre-wrap; font-size:.88rem; line-height:1.6; max-width:48rem }
