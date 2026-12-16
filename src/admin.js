@@ -746,6 +746,10 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 .tarjeta-acciones{ margin-top:.7rem; display:flex; justify-content:flex-end }
 .tarjeta-acciones button{ border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.08); color:inherit;
   border-radius:999px; padding:.3rem .8rem; font-size:.72rem; cursor:pointer }
+.nosupo-form{ margin-top:.7rem; display:flex; flex-direction:column; gap:.5rem }
+.nosupo-form textarea{ width:100%; box-sizing:border-box; min-height:4rem; resize:vertical; background:rgba(255,255,255,.06); color:inherit;
+  border:1px solid rgba(255,255,255,.2); border-radius:8px; padding:.5rem .6rem; font:inherit; font-size:1rem }
+.nosupo-form .tarjeta-acciones{ margin-top:0; gap:.5rem; flex-wrap:wrap }
 .tab-vacio{ padding:2rem; text-align:center; opacity:.65; font-size:.9rem }
 .resumen-tab{ padding:1.2rem 1.4rem; white-space:pre-wrap; font-size:.88rem; line-height:1.6; max-width:48rem }
 @media (max-width:760px){
@@ -1131,6 +1135,7 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
           <button type="button" data-v="responder">Responder <span></span></button>
           <button type="button" data-v="tasar">Para tasar <span></span></button>
           <button type="button" data-v="consultas">Consultas <span></span></button>
+          <button type="button" data-v="nosupo">No supo contestar <span></span></button>
           <button type="button" data-v="resumen">Resumen</button>
           <button type="button" data-v="todo">Todo</button>
         </nav>

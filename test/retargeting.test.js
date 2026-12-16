@@ -7,6 +7,7 @@ import {
   mensajePara, plantillasDeCampania, plantillaParaMeta, BOTONES, LISTAS_DE_ENVIO, leerPayload, payloadDe, botonPorTexto,
 } from '../src/retargeting-reglas.js';
 import { limpiarIA } from '../src/filtro-ia.js';
+import { mismaPregunta } from '../src/preguntas.js';
 
 const imprimir = typeof console !== 'undefined' ? (...a) => console.log(...a) : (...a) => print(...a);
 let fallas = 0, total = 0;
@@ -14,6 +15,11 @@ function ok(cond, nombre) {
   total++;
   if (!cond) { fallas++; imprimir('FALLA: ' + nombre); }
 }
+
+/* LO QUE CLAUDIO NO SUPO: la misma pregunta suma, las distintas no se mezclan. */
+ok(mismaPregunta('BMW 325i: tiene techo solar?', 'BMW 325i: Tiene techo solar'), 'misma pregunta');
+ok(!mismaPregunta('BMW 325i: tiene techo solar?', 'BMW M240i: tiene techo solar?'), 'otro auto, otra pregunta');
+ok(!mismaPregunta('BMW 325i: tiene techo solar?', 'BMW 325i: tiene cámara trasera?'), 'otro tema, otra pregunta');
 
 /* ── 1. El filtro de bajas ── */
 const bajas = [

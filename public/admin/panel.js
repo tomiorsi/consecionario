@@ -2038,6 +2038,7 @@ function pintarTablero() {
     responder: porResponder().length,
     tasar: unoPorPersona(de('tasar')).length,
     consultas: tablero.consultas.length,
+    nosupo: (tablero.noSupo ?? []).length,
   };
   $$('#tabChips button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.v === vistaTab));
@@ -2069,6 +2070,15 @@ function pintarTablero() {
       '<div class="tarjeta-texto">' + linkTel(c.tel, c.quien) + '\n' + escapar(c.pregunta) + '</div>' +
       '<div class="tarjeta-acciones"><button type="button" data-resuelta="' + c.n + '">Ya está resuelta</button></div></article>').join(''))
       || vacio('No hay consultas esperando.');
+  } else if (vistaTab === 'nosupo') {
+    /* LO QUE CLAUDIO NO SUPO (Maxi, 16/12): primero lo que más preguntan. */
+    const lista = (tablero.noSupo ?? []).slice().sort((a, b) => b.clientes - a.clientes || b.cuando.localeCompare(a.cuando));
+    html = grilla(lista.map((x) => '<article class="vidrio tarjeta"><div class="tarjeta-cabeza"><span class="tarjeta-num">' +
+      x.clientes + (x.clientes === 1 ? ' cliente' : ' clientes') + '</span><span>' + escapar(fechaCorta(x.cuando)) + '</span></div>' +
+      '<div class="tarjeta-texto">' + escapar(x.pregunta) + '</div>' +
+      '<form class="nosupo-form" data-nosupo="' + x.n + '"><textarea maxlength="300" aria-label="Respuesta" placeholder="Escribí la respuesta y Claudio la aprende"></textarea>' +
+      '<div class="tarjeta-acciones"><button type="button" data-sacar-pregunta>Sacar</button><button type="submit">Guardar respuesta</button></div></form></article>').join(''))
+      || vacio('Nada por ahora. Acá van a aparecer las preguntas que Claudio no supo contestar.');
   } else if (vistaTab === 'resumen') {
     const r = de('resumen')[0];
     html = r ? '<div class="vidrio resumen-tab"><div class="tarjeta-cabeza"><span>Último resumen</span><span>' +
@@ -2092,6 +2102,29 @@ function pintarTablero() {
       pintarTablero();
     } catch (err) { avisar(err.message, true); b.disabled = false; }
   }));
+  $$('#tabCuerpo [data-nosupo]').forEach((f) => {
+    const mandar = async (respuesta) => {
+      const botones = [...f.querySelectorAll('button')];
+      botones.forEach((b) => { b.disabled = true; });
+      try {
+        await api('/api/admin/no-supo/' + f.dataset.nosupo, { method: 'POST', body: JSON.stringify({ respuesta }) });
+        tablero.noSupo = tablero.noSupo.filter((x) => String(x.n) !== f.dataset.nosupo);
+        /* Se saca sólo esta tarjeta: repintar borraría lo escrito en las otras. */
+        f.closest('article').remove();
+        const cuenta = $('#tabChips [data-v="nosupo"] span');
+        if (cuenta) cuenta.textContent = tablero.noSupo.length || '';
+        if (!tablero.noSupo.length) pintarTablero();
+        avisar(respuesta ? 'Listo, Claudio ya la sabe' : 'Pregunta sacada');
+      } catch (err) { avisar(err.message, true); botones.forEach((b) => { b.disabled = false; }); }
+    };
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = f.querySelector('textarea').value.trim();
+      if (!t) { avisar('Escribí la respuesta', true); return; }
+      mandar(t);
+    });
+    f.querySelector('[data-sacar-pregunta]').addEventListener('click', () => mandar(null));
+  });
   $$('#tabCuerpo [data-sacar]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try {
