@@ -28,7 +28,7 @@ import { PANEL } from './admin.js';
 import { instruccionesDelBot } from './instrucciones.js';
 import * as RT from './retargeting.js';
 import { mismaPregunta } from './preguntas.js';
-import { correrProgramadas, TIPOS_IG } from './programadas.js';
+import { correrProgramadas, TIPOS_IG, clavesDe } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
@@ -8012,8 +8012,9 @@ async function admin(peticion, env, ruta, metodo, ctx) {
   }
 
   /* LO PROGRAMADO EN INSTAGRAM (src/programadas.js). El video viene
-     crudo en el cuerpo; los datos, en la dirección: no hay nada de
-     personas, son publicaciones propias. */
+     crudo en el cuerpo (la foto también, en JPG) y el carrusel como
+     formulario, con sus archivos en orden en `archivo`; los datos, en la
+     dirección: no hay nada de personas, son publicaciones propias. */
   if (ruta === '/api/admin/programadas' && metodo === 'GET') {
     return json(await ayudasProgramadas(env).leer());
   }
@@ -8024,15 +8025,31 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     if (!TIPOS_IG.includes(tipo)) return error('Ese tipo no existe');
     if (Number.isNaN(+cuando) || +cuando < Date.now()) return error('Esa hora no sirve');
     if (cuando.getUTCMinutes() % 30) return error('Sólo en punto o y media');
-    if (peticion.headers.get('content-type') !== 'video/mp4' || !peticion.body) return error('Falta el video');
-    if (Number(peticion.headers.get('content-length') || 0) > 60 * 1024 * 1024) return error('El video pesa demasiado');
+    const pesa = Number(peticion.headers.get('content-length') || 0);
     const h = ayudasProgramadas(env);
     const id = crypto.randomUUID();
-    const clave = `programadas/${id}.mp4`;
-    await env.FOTOS.put(clave, peticion.body, { httpMetadata: { contentType: 'video/mp4' } });
+    let archivos;
+    if (tipo === 'CARRUSEL') {
+      /* El formulario entra entero en memoria: por eso el tope es menor. */
+      if (pesa > 40 * 1024 * 1024) return error('El carrusel pesa demasiado');
+      const f = await peticion.formData().catch(() => null);
+      const partes = (f?.getAll('archivo') ?? []).filter((x) => typeof x !== 'string');
+      if (partes.length < 2 || partes.length > 10) return error('El carrusel lleva de 2 a 10 fotos o videos');
+      if (partes.some((x) => !['image/jpeg', 'video/mp4'].includes(x.type))) return error('Sólo fotos JPG o videos MP4');
+      archivos = partes.map((x, i) => ({
+        clave: `programadas/${id}-${i + 1}.${x.type === 'video/mp4' ? 'mp4' : 'jpg'}`, tipo: x.type, cuerpo: x,
+      }));
+    } else {
+      const pide = tipo === 'FOTO' ? 'image/jpeg' : 'video/mp4';
+      if (peticion.headers.get('content-type') !== pide || !peticion.body) return error(tipo === 'FOTO' ? 'Falta la foto' : 'Falta el video');
+      if (pesa > (tipo === 'FOTO' ? 8 : 60) * 1024 * 1024) return error('Pesa demasiado');
+      archivos = [{ clave: `programadas/${id}.${tipo === 'FOTO' ? 'jpg' : 'mp4'}`, tipo: pide, cuerpo: peticion.body }];
+    }
+    for (const x of archivos) await env.FOTOS.put(x.clave, x.cuerpo, { httpMetadata: { contentType: x.tipo } });
     const nueva = {
-      id, tipo, clave, cuando: cuando.toISOString(), orden: Number(q.get('orden')) || 0,
-      nombre: String(q.get('nombre') || '').slice(0, 80), texto: String(q.get('texto') || '').slice(0, 500),
+      id, tipo, clave: archivos[0].clave, ...(tipo === 'CARRUSEL' ? { claves: archivos.map((x) => x.clave) } : {}),
+      cuando: cuando.toISOString(), orden: Number(q.get('orden')) || 0,
+      nombre: String(q.get('nombre') || '').slice(0, 80), texto: String(q.get('texto') || '').slice(0, 2200),
       estado: 'espera',
     };
     await h.guardar([...(await h.leer()), nueva]);
@@ -8058,7 +8075,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     const p = lista.find((x) => x.id === programada[1] && x.estado === 'espera');
     if (!p) return error('Esa no está en espera', 404);
     await h.guardar(lista.filter((x) => x.id !== p.id));
-    await env.FOTOS.delete(p.clave);
+    await env.FOTOS.delete(clavesDe(p));
     return json({ borrada: p.nombre });
   }
 
