@@ -8,7 +8,7 @@ import {
 } from '../src/retargeting-reglas.js';
 import { limpiarIA } from '../src/filtro-ia.js';
 import { mismaPregunta } from '../src/preguntas.js';
-import { correrProgramadas, repartir, pedidoDe } from '../src/programadas.js';
+import { correrProgramadas, repartir, pedidoDe, pedidoDeHijo } from '../src/programadas.js';
 
 const imprimir = typeof console !== 'undefined' ? (...a) => console.log(...a) : (...a) => print(...a);
 let fallas = 0, total = 0;
@@ -72,6 +72,31 @@ ok(!mismaPregunta('BMW 325i: tiene techo solar?', 'BMW 325i: tiene cámara trase
   ok(repartir([una({ nombre: 'a', estado: 'publicada' })], T).salen.length === 0, 'lo publicado no vuelve a salir');
   ok(pedidoDe(una({ nombre: 'r', tipo: 'TRIAL_REEL', texto: 'Hola' }), 'https://x').trial_params.graduation_strategy === 'MANUAL', 'reel de prueba');
   ok(!('trial_params' in pedidoDe(una({ nombre: 'h' }), 'https://x')), 'la historia no es de prueba');
+  const reel = pedidoDe(una({ nombre: 'r', tipo: 'REEL', texto: 'Hola' }), 'https://x');
+  ok(!('trial_params' in reel) && reel.share_to_feed && reel.caption === 'Hola', 'el reel común va a todos');
+  ok(pedidoDe(una({ nombre: 'f', tipo: 'FOTO', clave: 'programadas/f.jpg' }), 'https://x').image_url === 'https://x/fotos/programadas/f.jpg', 'la foto');
+  ok(pedidoDeHijo('a.mp4', 'https://x').media_type === 'VIDEO' && pedidoDeHijo('a.jpg', 'https://x').image_url, 'adentro del carrusel, foto o video');
+
+  /* El carrusel: cada archivo en orden, después el que los junta, y uno solo publicado. */
+  const car = (pedidos, malo) => async (w2, c, o) => {
+    if (c === '/me/media') { pedidos.push(JSON.parse(o.body)); return { id: `c${++w2.n}` }; }
+    if (c === '/me/media_publish') { w2.publicados.push(JSON.parse(o.body).creation_id); return { id: 'm' }; }
+    return { status_code: c.startsWith(`/${malo}?`) ? 'ERROR' : 'FINISHED' };
+  };
+  const carrusel = () => una({ nombre: 'k', tipo: 'CARRUSEL', texto: 'Copy', claves: ['k-1.jpg', 'k-2.mp4', 'k-3.jpg'] });
+  let ped = [];
+  w = mundo([carrusel()], car(ped));
+  let borradas = null; w.h.borrar = async (x) => { borradas = x; };
+  await correrProgramadas(w.h, { ahora: T });
+  ok(ped.length === 4 && ped[0].image_url.endsWith('k-1.jpg') && ped[1].video_url.endsWith('k-2.mp4')
+    && ped[3].media_type === 'CAROUSEL' && ped[3].children.join() === 'c1,c2,c3' && ped[3].caption === 'Copy', 'carrusel en orden');
+  ok(w.publicados.join() === 'c4' && borradas.length === 3, 'sale un solo carrusel y se limpian sus archivos');
+  await correrProgramadas(w.h, { ahora: T });
+  ok(w.publicados.length === 1, 'el carrusel no sale dos veces');
+  ped = [];
+  w = mundo([carrusel()], car(ped, 'c2'));
+  await correrProgramadas(w.h, { ahora: T });
+  ok(!w.publicados.length && ped.length === 3 && /La 2 del carrusel/.test(w.lista[0].error), 'si una falla, no sale incompleto');
 }
 
 /* ── 1. El filtro de bajas ── */
