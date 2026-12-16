@@ -28,7 +28,7 @@ export const TIPOS_IG = ['STORIES', 'TRIAL_REEL', 'REEL', 'FOTO', 'CARRUSEL'];
 const NOMBRE_TIPO = {
   STORIES: 'la historia', TRIAL_REEL: 'el reel de prueba', REEL: 'el reel', FOTO: 'la foto', CARRUSEL: 'el carrusel',
 };
-export const clavesDe = (p) => p.claves ?? [p.clave];
+export const archivosProgramados = (p) => p.claves ?? [p.clave];
 const esVideo = (clave) => clave.endsWith('.mp4');
 const MIN = 60 * 1000;
 const VENCE = 3 * 60 * MIN;
@@ -133,7 +133,7 @@ export async function correrProgramadas(h, { ahora = Date.now(), antes = ANTES, 
           throw new Error(e?.status || `El video quedó en ${e?.status_code}`);
         }
         await anotar(p.id, { estado: 'publicada', media, error: null, salio: new Date(ahora).toISOString() });
-        await h.borrar(clavesDe(p)).catch(() => {});
+        await h.borrar(archivosProgramados(p)).catch(() => {});
       } catch (err) {
         await anotar(p.id, { error: String(err?.message ?? err).slice(0, 300) });
       }
