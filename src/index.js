@@ -28,7 +28,7 @@ import { PANEL } from './admin.js';
 import { instruccionesDelBot } from './instrucciones.js';
 import * as RT from './retargeting.js';
 import { mismaPregunta } from './preguntas.js';
-import { correrProgramadas, TIPOS_IG, clavesDe } from './programadas.js';
+import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
@@ -8075,7 +8075,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     const p = lista.find((x) => x.id === programada[1] && x.estado === 'espera');
     if (!p) return error('Esa no está en espera', 404);
     await h.guardar(lista.filter((x) => x.id !== p.id));
-    await env.FOTOS.delete(clavesDe(p));
+    await env.FOTOS.delete(archivosProgramados(p));
     return json({ borrada: p.nombre });
   }
 
