@@ -4933,7 +4933,7 @@ async function confirmarVisitasDeManana(env) {
       const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
       const libre = `Hola! Te escribo para confirmar que ${cuandoEs}`
         + `${hora ? ` a las ${hora}` : ''} te esperamos en el salón, en Pje. Lanín 154, Barracas`
-        + `${v.auto ? `, para ver el ${v.auto}` : ''}. Sigue todo en pie?`;
+        + `${v.auto ? `, para ver el ${v.auto}` : ''}. Se te complicó para venir?`;
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
