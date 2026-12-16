@@ -27,6 +27,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { PANEL } from './admin.js';
 import { instruccionesDelBot } from './instrucciones.js';
 import * as RT from './retargeting.js';
+import { mismaPregunta } from './preguntas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
@@ -1965,6 +1966,7 @@ const FORMA_DE_RESPUESTA = {
     intencion_compra: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     listo_para_cotizar: { type: 'boolean' },
     consulta_a_maxi: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    no_supo: { type: 'string' },
     visita: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     visita_auto: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     visita_nombre: { anyOf: [{ type: 'string' }, { type: 'null' }] },
@@ -1977,14 +1979,14 @@ const FORMA_DE_RESPUESTA = {
     respuesta_publica: { anyOf: [{ type: 'string' }, { type: 'null' }] },
   },
   required: ['partes', 'ficha_de', 'pasar_a_persona', 'responder', 'megusta', 'ubicacion',
-    'ir_a_whatsapp', 'para_tasar', 'resumen_para_tasar', 'intencion_compra', 'listo_para_cotizar', 'consulta_a_maxi', 'visita', 'visita_auto', 'visita_nombre', 'visita_condiciones', 'visita_claves', 'interesado_reservado', 'idioma', 'visita_a_confirmar', 'busca', 'respuesta_publica'],
+    'ir_a_whatsapp', 'para_tasar', 'resumen_para_tasar', 'intencion_compra', 'listo_para_cotizar', 'consulta_a_maxi', 'no_supo', 'visita', 'visita_auto', 'visita_nombre', 'visita_condiciones', 'visita_claves', 'interesado_reservado', 'idioma', 'visita_a_confirmar', 'busca', 'respuesta_publica'],
   additionalProperties: false,
 };
 
 const FORMA_EN_TEXTO = `
 
 TU RESPUESTA FINAL ES SÓLO UN OBJETO JSON, sin nada antes ni después
-{"partes": ["primer mensaje", "segundo mensaje"], "ficha_de": número del auto o null, "pasar_a_persona": "motivo" o null, "responder": true, "megusta": false, "ubicacion": false, "ir_a_whatsapp": false, "para_tasar": null, "resumen_para_tasar": null, "intencion_compra": null, "listo_para_cotizar": false, "consulta_a_maxi": null, "visita": null, "visita_auto": null, "visita_condiciones": null, "visita_claves": [], "interesado_reservado": null, "idioma": "es", "visita_a_confirmar": false, "busca": null, "respuesta_publica": null}
+{"partes": ["primer mensaje", "segundo mensaje"], "ficha_de": número del auto o null, "pasar_a_persona": "motivo" o null, "responder": true, "megusta": false, "ubicacion": false, "ir_a_whatsapp": false, "para_tasar": null, "resumen_para_tasar": null, "intencion_compra": null, "listo_para_cotizar": false, "consulta_a_maxi": null, "no_supo": "", "visita": null, "visita_auto": null, "visita_condiciones": null, "visita_claves": [], "interesado_reservado": null, "idioma": "es", "visita_a_confirmar": false, "busca": null, "respuesta_publica": null}
 Escribí "partes" siempre, aunque "responder" sea false: así se puede revisar
 qué hubieras dicho.`;
 
@@ -2756,6 +2758,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     resumenParaTasar: dato.resumen_para_tasar ? String(dato.resumen_para_tasar).slice(0, 300) : null,
     intencionCompra: dato.intencion_compra ? String(dato.intencion_compra).slice(0, 200) : null,
     listoParaCotizar: dato.listo_para_cotizar === true && ['permuta', 'consignacion'].includes(dato.para_tasar),
+    noSupo: typeof dato.no_supo === 'string' && dato.no_supo.trim() ? dato.no_supo.trim().slice(0, 200) : null,
     consulta: dato.consulta_a_maxi ? String(dato.consulta_a_maxi).slice(0, 400) : null,
     visita: esComentario ? null : /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '') ? dato.visita
       : visitaDeRespaldo(partes.join(' ')),
@@ -3920,6 +3923,27 @@ async function consultarAlJefe(env, chat, pregunta, loQueDijo) {
     `Consulta ${n}\n${lineaDe(chat, LISTAS.permuta, 'Esperando tu respuesta')}\n${pregunta}` +
     (loQueDijo ? `\n\nLo último que escribió: «${String(loQueDijo).slice(0, 200)}»` : '') +
     `\n\nContestame acá y sigo yo con el cliente.`);
+}
+
+/* LO QUE CLAUDIO NO SUPO CONTESTAR (Maxi, 16/12): la lista para cargar cada
+   respuesta una sola vez. A diferencia de `consultas`, no se frena porque el
+   cliente ya tenga una esperando ni porque el chat pase a una persona. La misma
+   pregunta suma y no se repite. Sólo la pregunta y el id del chat: ni nombres ni
+   teléfonos. Vive en `estado.no_supo`, sin consultas pesadas a la base. */
+async function anotarNoSupo(env, chatId, pregunta) {
+  const limpia = String(pregunta).replace(/\+?\d[\d\s.-]{8,}\d/g, '').replace(/\S+@\S+/g, '').trim().slice(0, 200);
+  if (!limpia) return;
+  const lista = (await leerEstado(env, 'no_supo'))?.valor ?? [];
+  const ahora = new Date().toISOString();
+  const igual = lista.find((x) => mismaPregunta(x.pregunta, limpia));
+  if (igual) {
+    igual.chats = [...new Set([...(igual.chats ?? []), chatId])].slice(-50);
+    igual.cuando = ahora;
+  } else {
+    lista.push({ n: lista.reduce((m, x) => Math.max(m, x.n ?? 0), 0) + 1, pregunta: limpia, chats: [chatId], cuando: ahora });
+  }
+  lista.sort((a, b) => a.cuando.localeCompare(b.cuando));
+  await guardarEstado(env, 'no_supo', lista.slice(-100));
 }
 
 /* POR QUÉ SE PERDIÓ UNA VENTA, DE UNA LISTA CERRADA. El embudo no lleva
@@ -6113,6 +6137,11 @@ async function atenderSolo(env, disparos) {
         }
       }
 
+      if (r.noSupo) {
+        await anotarNoSupo(env, chat.id, r.noSupo)
+          .catch((e) => console.error('No se pudo anotar lo que no supo:', e?.message ?? e));
+      }
+
       if (r.consulta && !r.derivar) {
         await consultarAlJefe(env, chat, r.consulta, r.ultimo?.texto)
           .catch((e) => console.error('No se pudo consultar a Maxi:', e?.message ?? e));
@@ -7187,7 +7216,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
       const textos = armarTextos(r.partes, fijos);
       return json({ mensajes: !r.responder ? [] : r.esComentario ? [textos.join('\n\n')] : textos, contesta: r.responder,
         agradeceEnComentario: Boolean(r.esComentario && r.megusta && !r.responder && !r.derivar),
-        deQueAuto: r.deQueAuto ?? null, pasaAPersona: r.derivar ?? null, consultaAMaxi: r.consulta, visita: r.visita, paraTasar: r.resumenParaTasar, listoParaCotizar: r.listoParaCotizar });
+        deQueAuto: r.deQueAuto ?? null, pasaAPersona: r.derivar ?? null, consultaAMaxi: r.consulta, noSupo: r.noSupo, visita: r.visita, paraTasar: r.resumenParaTasar, listoParaCotizar: r.listoParaCotizar });
     } catch (e) {
       return error(e?.message || 'No se pudo simular', 502);
     }
@@ -7568,6 +7597,25 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     return json({ ok: true, sacados: ya.length - quedan.length });
   }
 
+  /* LO QUE NO SUPO: con `respuesta`, Claudio la aprende; sin ella, sólo sale. */
+  const noSupo = ruta.match(/^\/api\/admin\/no-supo\/(\d+)$/);
+  if (noSupo && metodo === 'POST') {
+    const cuerpo = await peticion.json().catch(() => ({}));
+    const lista = (await leerEstado(env, 'no_supo'))?.valor ?? [];
+    const x = lista.find((y) => y.n === Number(noSupo[1]));
+    if (!x) return error('Esa pregunta ya no está en la lista', 404);
+    const respuesta = texto(cuerpo?.respuesta, 300);
+    if (respuesta) {
+      const sabe = (await leerEstado(env, 'aprendizajes'))?.valor ?? [];
+      /* Son 60 como mucho: una más borraría la más vieja sin avisar. */
+      if (sabe.length >= 60) return error('Claudio ya tiene 60 cosas aprendidas. Hay que sacar alguna antes de sumar otra.', 409);
+      await guardarEstado(env, 'aprendizajes',
+        [...sabe, { texto: `Si preguntan "${x.pregunta}": ${respuesta}`, cuando: new Date().toISOString() }].slice(-60));
+    }
+    await guardarEstado(env, 'no_supo', lista.filter((y) => y.n !== x.n));
+    return json({ ok: true, aprendida: Boolean(respuesta) });
+  }
+
   /* UNA CONSULTA QUE YA SE RESOLVIÓ POR OTRO LADO: sale de la lista. */
   const resuelta = ruta.match(/^\/api\/admin\/consultas\/(\d+)\/resuelta$/);
   if (resuelta && metodo === 'POST') {
@@ -7660,6 +7708,8 @@ async function admin(peticion, env, ruta, metodo, ctx) {
       noVinieron: await Promise.all(((await leerEstado(env, 'visitas_no_vino'))?.valor ?? [])
         .filter((x) => Date.now() - Date.parse(x.marcado) < 7 * 24 * HORAS).map(conQuien)),
       consultas: await Promise.all(consultas.map(conQuien)),
+      noSupo: ((await leerEstado(env, 'no_supo'))?.valor ?? [])
+        .map((x) => ({ n: x.n, pregunta: x.pregunta, cuando: x.cuando, clientes: (x.chats ?? []).length })),
       buscados: await Promise.all(((await leerEstado(env, 'buscados'))?.valor ?? []).map(conQuien)),
       recordatorios: [
         ...((await leerEstado(env, 'recordatorios'))?.valor ?? []),
@@ -7712,7 +7762,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     const cuerpo = await peticion.json().catch(() => ({}));
     if (!Array.isArray(cuerpo?.aprendizajes)) return error('Falta la lista');
     const antes = (await leerEstado(env, 'aprendizajes'))?.valor ?? [];
-    const lista = cuerpo.aprendizajes.map((t) => texto(t, 300)).filter(Boolean).slice(-60)
+    const lista = cuerpo.aprendizajes.map((t) => texto(t, 600)).filter(Boolean).slice(-60)
       .map((t) => antes.find((a) => a.texto === t) ?? { texto: t, cuando: new Date().toISOString() });
     await guardarEstado(env, 'aprendizajes', lista);
     return json({ aprendizajes: await loAprendido(env) });
