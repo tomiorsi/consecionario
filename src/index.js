@@ -538,12 +538,22 @@ async function firmaDeMetaValida(crudo, cabecera, secreto) {
    18/11): si no los mandó el bot, los mandó alguien del equipo y el chat es suyo. */
 /* DE QUÉ ANUNCIO VINO, si vino de uno. Cada canal lo manda con otra
    forma; acá queda una sola: id, título y texto del anuncio. */
-function anuncioDe(ref, canal) {
+/* LA IMAGEN Y LA HORA TAMBIÉN (Maxi, 16/12, Miguel …3200: volvió por un anuncio
+   nuevo y el bot le habló de la GLA, que era de la charla vieja). Muchos anuncios
+   no nombran el auto en el texto: se reconoce por la imagen. La hora dice desde
+   qué mensaje de la charla manda este anuncio (ver `anuncioNuevo`). */
+function anuncioDe(ref, canal, marca = null) {
   if (!ref) return null;
+  const d = ref.ads_context_data ?? {};
   const a = canal === 'whatsapp'
-    ? { id: ref.source_id ?? null, titulo: ref.headline ?? null, texto: ref.body ?? null }
-    : { id: ref.ad_id ?? null, titulo: ref.ads_context_data?.ad_title ?? null, texto: null };
-  return a.id || a.titulo || a.texto ? JSON.stringify(a) : null;
+    ? { id: ref.source_id ?? null, titulo: ref.headline ?? null, texto: ref.body ?? null,
+        imagen: ref.image_url ?? ref.thumbnail_url ?? null, video: ref.video_url ?? null }
+    : { id: ref.ad_id ?? null, titulo: d.ad_title ?? null, texto: null,
+        imagen: d.photo_url ?? null, video: d.video_url ?? null };
+  if (!(a.id || a.titulo || a.texto || a.imagen || a.video)) return null;
+  const n = Number(marca);
+  const ms = n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.now();
+  return JSON.stringify({ ...a, visto: new Date(ms).toISOString() });
 }
 
 function mensajesDelAviso(aviso, nuestroId = null) {
@@ -615,7 +625,7 @@ function mensajesDelAviso(aviso, nuestroId = null) {
                   && tipoConocido(m.type) === 'otro' ? MARCA_ESTADOS : null),
             clase: 'mensaje',
             media_id: null,
-            anuncio: anuncioDe(m.referral, canal),
+            anuncio: anuncioDe(m.referral, canal, m.timestamp),
             /* Un audio: con qué pedirlo a Meta para pasarlo a texto. */
             audio: m.type === 'audio' && m.audio?.id ? { whatsappId: m.audio.id } : null,
             foto: m.type === 'image' && m.image?.id ? { whatsappId: m.image.id } : null,
@@ -662,7 +672,7 @@ function mensajesDelAviso(aviso, nuestroId = null) {
            la conversación, antes del primer mensaje. Se guarda igual. */
         if (!ev?.message && ev?.referral && ev.sender?.id) {
           salida.push({ canal, externo_id: ev.sender.id, nombre: null,
-            soloAnuncio: true, anuncio: anuncioDe(ev.referral, canal) });
+            soloAnuncio: true, anuncio: anuncioDe(ev.referral, canal, ev.timestamp) });
           continue;
         }
         /* LO QUE CONTESTA EL EQUIPO DESDE INSTAGRAM O MESSENGER (Maxi, 18/11: "¡Sigue el
@@ -705,7 +715,7 @@ function mensajesDelAviso(aviso, nuestroId = null) {
             ?? ev.message.attachments?.[0]?.payload?.ig_post_media_id
             ?? null,
           historiaUrl: ev.message.reply_to?.story?.url ?? null,
-          anuncio: anuncioDe(ev.message.referral ?? ev.referral, canal),
+          anuncio: anuncioDe(ev.message.referral ?? ev.referral, canal, ev.timestamp),
           audio: ev.message.attachments?.[0]?.type === 'audio' && ev.message.attachments[0].payload?.url
             ? { url: ev.message.attachments[0].payload.url } : null,
           foto: ev.message.attachments?.[0]?.type === 'image' && ev.message.attachments[0].payload?.url
@@ -2104,9 +2114,10 @@ function haceCuanto(ms) {
   return `${Math.round(horas / 24)} días`;
 }
 
-function historialParaClaude(mensajes) {
+function historialParaClaude(mensajes, desdeAnuncio = null) {
   const turnos = [];
   let anteriorCuando = null;
+  let marcado = false;
   for (const m of mensajes) {
     const nuestro = m.direccion === 'saliente';
     let contenido = nuestro
@@ -2138,6 +2149,11 @@ function historialParaClaude(mensajes) {
     if (!nuestro && cuando && anteriorCuando && cuando - anteriorCuando >= HUECO) {
       contenido = `[Pasaron ${haceCuanto(cuando - anteriorCuando)} desde el mensaje de arriba]\n` + contenido;
     }
+    if (!nuestro && !marcado && desdeAnuncio && cuando && cuando >= desdeAnuncio) {
+      marcado = true;
+      contenido = '[DESDE ACÁ ESCRIBE POR UN ANUNCIO NUEVO. Lo de arriba es una charla anterior, ya pasó: '
+        + 'no contestes por el auto nuestro del que se hablaba antes, salvo que el anuncio sea del mismo. Lo que contó de él sigue valiendo]\n' + contenido;
+    }
     if (cuando) anteriorCuando = cuando;
 
     const rol = nuestro ? 'assistant' : 'user';
@@ -2153,6 +2169,28 @@ function historialParaClaude(mensajes) {
     });
   }
   return turnos;
+}
+
+/* VOLVIÓ POR UN ANUNCIO NUEVO: desde qué momento manda ese anuncio, o null si no
+   vino de uno o si la charla empezó con él. Un minuto de margen: la hora de Meta y
+   la de la base no son la misma. Los anuncios guardados antes del 16/12 no tienen
+   hora y quedan como estaban. */
+const msUtc = (creado) => Date.parse(`${String(creado).slice(0, 19).replace(' ', 'T')}Z`);
+/* Las preguntas que arma Meta en el botón del anuncio. Si alguien vuelve con una de
+   éstas y Meta no mandó el anuncio, igual vino de uno: no se supone el auto viejo. */
+const PREGUNTA_DE_ANUNCIO = /^¿\s*d[oó]nde puedo ver el (coche|auto|veh[ií]culo)\s*\?$|^¡hola! (quiero|quisiera) m[aá]s informaci[oó]n\.?$/i;
+
+function anuncioNuevo(anuncio, mensajes) {
+  const lista = (mensajes ?? []).filter((m) => m.creado);
+  const visto = Date.parse(anuncio?.visto ?? '');
+  const desde = visto && lista.some((m) => msUtc(m.creado) < visto - 60 * 1000) ? visto - 60 * 1000 : null;
+  for (let i = lista.length - 1; i > 0; i--) {
+    const cuando = msUtc(lista[i].creado);
+    if (visto && cuando <= visto + 60 * 1000) break;
+    if (lista[i].direccion === 'entrante' && PREGUNTA_DE_ANUNCIO.test(String(lista[i].texto ?? '').trim())
+      && lista.slice(0, i).some((m) => m.direccion === 'entrante' && cuando - msUtc(m.creado) >= HUECO)) return { desde: cuando, conocido: false };
+  }
+  return desde ? { desde, conocido: true } : null;
 }
 
 /* PIENSA LA RESPUESTA. NO MANDA NADA: eso lo decide quien la llama.
@@ -2334,7 +2372,7 @@ Tiene que ser ese auto: misma marca y mismo modelo. Si es otro que no está en l
   /* UN POSTEO SIN MIRAR SU IMAGEN NO QUEDA COMO "general": se vuelve a probar.
      Vale igual para Instagram y para Facebook; un anuncio no tiene imagen
      que mirar, así que ese sí queda guardado. */
-  if (res.tipo === 'general' && !mirada && /^(ig|fb):/.test(clave)) return res;
+  if (res.tipo === 'general' && !mirada && /^(ig|fb|anuncio-img):/.test(clave)) return res;
   guardadas[k] = res;
   await guardarEstado(env, 'publicaciones', Object.fromEntries(Object.entries(guardadas).slice(-400)));
   return res;
@@ -2434,7 +2472,11 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     ? todos.filter((m) => m.clase === 'comentario' && m.media_id === ultimo.media_id)
     : (privados.length ? privados : [ultimo]);
 
-  const turnos = historialParaClaude(hilo);
+  const nuevo = esComentario ? null : anuncioNuevo(anuncio, todosPrivados);
+  const desdeNuevo = nuevo?.desde ?? null;
+  /* El guardado es de un anuncio anterior: no sirve para éste. */
+  if (nuevo && !nuevo.conocido) anuncio = null;
+  const turnos = historialParaClaude(hilo, desdeNuevo);
   if (!turnos.length) throw new Error('No hay nada que contestar todavía');
 
   /* El primer mensaje de la persona en esta charla. */
@@ -2470,6 +2512,8 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   const origen = esComentario
     ? ultimo
     : [...todos].reverse().find((m) => m.media_id
+        /* Un anuncio más nuevo le gana a la publicación o historia de antes. */
+        && !(desdeNuevo && msUtc(m.creado) < desdeNuevo)
         && Date.now() - new Date(String(m.creado).replace(' ', 'T') + 'Z').getTime() < 72 * HORAS);
 
   let posteo = null;
@@ -2522,9 +2566,9 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   if (simulacion?.posteo) posteo = simulacion.posteo;
 
   /* EL ANUNCIO TAMBIÉN SE RECONOCE, por si su título no dice el modelo. */
-  const delAnuncio = !publicacion && anuncio && (anuncio.titulo || anuncio.texto)
-    ? await deQueEs(env, `anuncio:${anuncio.id ?? `${anuncio.titulo}|${anuncio.texto}`.slice(0, 120)}`,
-      { texto: [anuncio.titulo, anuncio.texto].filter(Boolean).join('\n') })
+  const delAnuncio = !publicacion && anuncio && (anuncio.titulo || anuncio.texto || anuncio.imagen || anuncio.video)
+    ? await deQueEs(env, `${anuncio.imagen || anuncio.video ? 'anuncio-img' : 'anuncio'}:${anuncio.id ?? `${anuncio.titulo}|${anuncio.texto}`.slice(0, 120)}`,
+      { texto: [anuncio.titulo, anuncio.texto].filter(Boolean).join('\n'), imagen: anuncio.imagen ?? null, video: anuncio.video ?? null })
     : null;
   /* UN LINK A UNA PUBLICACIÓN NUESTRA DE INSTAGRAM, pegado en el chat
      (Maxi, 1/11: lo mandaron por WhatsApp y el bot pidió que le dijeran
@@ -2532,7 +2576,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
      del link y se reconoce el auto por su texto. */
   let delLink = null;
   if (!publicacion && !delAnuncio) {
-    const codigo = [...privados].reverse().map((m) => String(m.texto ?? '')
+    const codigo = [...privados].reverse().filter((m) => !desdeNuevo || msUtc(m.creado) >= desdeNuevo).map((m) => String(m.texto ?? '')
       .match(/instagram\.com\/(?:p|reel|reels)\/([\w-]+)/i)?.[1]).find(Boolean);
     if (codigo) {
       try {
@@ -2581,7 +2625,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
       loQueDijo: todos.filter((m) => m.clase !== 'comentario' && m.direccion === 'entrante' && m.texto)
         .map((m) => `[${String(m.creado).slice(5, 16)}] ${m.texto.replace(/\s+/g, ' ').slice(0, 300)}`)
         .slice(-80),
-      autos: autos ?? [], posteo, nuestro, anuncio, canal: chat.canal,
+      autos: autos ?? [], posteo, nuestro, anuncio, anuncioNuevo: Boolean(desdeNuevo), canal: chat.canal,
       automatico, esComentario, deNoche, nombre: chat.nombre,
       /* "¡Hola! Quiero más información." es el mensaje de cualquier
          anuncio, no sólo el de consignaciones (Maxi, 1/11: un cliente del
@@ -2709,7 +2753,11 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
      de lo que escribió él o del anuncio por el que vino: marca o modelo de nuestro stock. */
   const pideFotos = /foto|imagen|im[aá]gen/i.test(rafaga);
   let auto = loPide ? (autos ?? []).find((a) => a.id === dato.ficha_de) : null;
-  if (!auto && (pideFotos || /link|ficha/i.test(rafaga))) auto = autoDeLaCharla(autos, todosPrivados, chat);
+  if (!auto && (pideFotos || /link|ficha/i.test(rafaga))) {
+    /* Con un anuncio nuevo cuenta sólo lo escrito desde ahí, y si no nombró otro, el del anuncio. */
+    auto = autoDeLaCharla(autos, desdeNuevo ? todosPrivados.filter((m) => msUtc(m.creado) >= desdeNuevo) : todosPrivados, anuncio)
+      ?? (desdeNuevo && origenSabido?.tipo === 'auto' ? (autos ?? []).find((a) => a.id === origenSabido.auto) ?? null : null);
+  }
 
   /* La frase del link la pone `conPresentacion`: si el modelo también la
      escribe, sale dos veces. */
@@ -3135,8 +3183,9 @@ async function fotosDeLaRanger(env, chat) {
 
 /* De qué auto nuestro habla la charla, cuando el modelo no lo dijo: por el anuncio o
    por la marca o el modelo que escribió. Sólo si hay uno solo que encaje. */
-function autoDeLaCharla(autos, mensajes, chat) {
-  const dicho = `${chat?.anuncio ?? ''} ${(mensajes ?? []).filter((m) => m.direccion === 'entrante')
+function autoDeLaCharla(autos, mensajes, anuncio) {
+  /* Sólo título y texto: los links de la imagen traen números que parecen modelos. */
+  const dicho = `${anuncio?.titulo ?? ''} ${anuncio?.texto ?? ''} ${(mensajes ?? []).filter((m) => m.direccion === 'entrante')
     .map((m) => m.texto ?? '').join(' ')}`.toLowerCase();
   const enStock = (autos ?? []).filter((a) => a.estado === undefined || a.estado === 'publicado');
   const porModelo = enStock.filter((a) => String(a.modelo ?? '').toLowerCase().split(/\s+/)

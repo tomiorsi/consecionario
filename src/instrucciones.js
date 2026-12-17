@@ -108,7 +108,7 @@ export function generoDe(nombre) {
 const DIAS_SIN_SALON = [];
 
 export function instruccionesDelBot({
-  autos, posteo, nuestro = null, anuncio = null, canal, automatico,
+  autos, posteo, nuestro = null, anuncio = null, anuncioNuevo = false, canal, automatico,
   yaHablamos = false, saludamosHoy = false, esComentario = false, deNoche = false, nombre = null,
   deConsignacion = false, aprendizajes = [], hoy = null, vendidos = [], reservados = [], deQueAuto = null, porEntrar = [], loQueDijo = [],
   tomados = [],
@@ -142,6 +142,18 @@ leé el anuncio para entender por qué escribe y qué le llamó la atención.
 ${[anuncio.titulo, anuncio.texto].filter(Boolean).join('\n')}
 >>>
 Si el anuncio es de un auto de la lista, pregunta por ese.\n\n`
+    : '';
+
+  /* VOLVIÓ POR OTRO ANUNCIO (Maxi, 16/12, Miguel: entró por un anuncio nuevo y se le
+     contestó por la GLA de la charla vieja. "Que no pase nunca más eso"). */
+  const volvioPorAnuncio = anuncioNuevo
+    ? `ESTA PERSONA YA HABÍA HABLADO CON NOSOTROS Y AHORA VOLVIÓ POR UN ANUNCIO NUEVO.
+MANDA EL ANUNCIO NUEVO, no la charla vieja: "el coche", "el auto", "ese", "dónde lo puedo ver",
+"precio" o "info" son por el auto del anuncio nuevo${deQueAuto ? `, que es ${deQueAuto}` : ''}. Si antes se habló de
+otro auto nuestro, no contestes por ése ni lo nombres, aunque esté reservado o vendido, salvo que lo nombre él ahora.
+${deQueAuto ? '' : `NO SE PUDO SABER DE QUÉ AUTO ES EL ANUNCIO NUEVO. No supongas que es el de antes: si lo que
+escribió ahora no lo dice, preguntale con naturalidad por cuál auto escribe. Acá sí se pregunta.
+`}Esto le gana a EL AUTO POR EL QUE VINO NO SE OLVIDA.\n\n`
     : '';
 
   /* DE QUÉ PUBLICACIÓN SALE, Y VA PRIMERO. Enterrado a dos tercios del
@@ -1337,7 +1349,7 @@ ${canal !== 'whatsapp'
 WhatsApp o que lo llamen (Maxi, 16/11 y 18/11: "cuál es el sentido de mandar el teléfono todo el
 tiempo"). Si no lo pidió, "ir_a_whatsapp" va false y no lo invitás.`
   : ''}
-${desdeAnuncio}${deConsignacion === 'dudoso'
+${desdeAnuncio}${volvioPorAnuncio}${deConsignacion === 'dudoso'
   ? `ARRANCÓ CON "¡Hola! Quiero más información.", el mensaje que traen los
 anuncios, y no se sabe de cuál vino: puede ser el de consignaciones o el de
 un auto. No supongas que quiere vender. Sólo el saludo. Con lo que conteste, si
