@@ -5950,6 +5950,66 @@ async function recordarFotosAlOtroDia(env) {
   }
 }
 
+/* ── LA VISITA VA A LA AGENDA AUNQUE LA IA NO CONTESTE (Maxi, 17/12) ──
+   "El tipo que te dice voy a la tarde, voy mañana, voy el viernes, ya va directamente
+   a la agenda y a la lista de Visita posible". Con la IA apagada, de día o con el chat
+   en manos del equipo, el bot no lee la charla y la visita no quedaba en ningún lado.
+   Ahora, si el cliente nombra un día o dice que viene, se lee la charla (una llamada
+   corta, sólo cuando aparecen esas palabras) y se agenda. La etiqueta sale de la
+   agenda (`etiquetasPendientes`). Si la IA va a contestar, ya agenda ella. */
+const HABLA_DE_VENIR = /\b(hoy|ma[nñ]ana|tarde|noche|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|finde|fin de semana|semana|paso|pasar|voy|vamos|vengo|venir|me acerco|acercarme|ir[eé]|llego|a las|\d{1,2} ?(hs|h|horas)\b|^\d{1,2}([:.]\d{2})?\b)/i;
+async function anotarVisitasSinBot(env, disparos) {
+  if (!env.ANTHROPIC_API_KEY) return;
+  const cfg = await configDelBot(env);
+  for (const d of disparos) {
+    const chat = await env.DB.prepare('SELECT id, canal, externo_id, humano, nombre, etapa FROM conversaciones WHERE id = ?')
+      .bind(d.conversacion).first();
+    if (!chat || chat.etapa === 'cerrado') continue;
+    if (!chat.humano && (cfg.prueba || (canalActivo(cfg, chat.canal) && enHorario(cfg)))) continue;
+    const dijo = await env.DB.prepare('SELECT texto FROM mensajes WHERE id = ?').bind(d.mensaje).first();
+    if (!HABLA_DE_VENIR.test(String(dijo?.texto ?? ''))) continue;
+    const { results = [] } = await env.DB.prepare(
+      `SELECT direccion, texto, creado FROM mensajes WHERE conversacion_id = ? AND clase = 'mensaje'
+          AND creado > datetime('now','-14 days') ORDER BY id DESC LIMIT 16`
+    ).bind(chat.id).all();
+    const charla = results.reverse().map((m) => `[${m.creado} UTC] ${m.direccion === 'entrante' ? 'CLIENTE' : 'NOSOTROS'}: `
+      + String(m.texto ?? '').replace(/\s+/g, ' ').slice(0, 300)).join('\n');
+    const agenda = (await leerEstado(env, 'agenda'))?.valor ?? [];
+    const yaEsta = agenda.find((v) => v.chat === chat.id);
+    const { results: autos = [] } = await env.DB.prepare(
+      `SELECT marca, modelo, anio FROM autos WHERE estado = 'publicado'`).all();
+    const r = await clienteIA(env, 'Visita sin bot').messages.create({
+      model: MODELO, max_tokens: 300,
+      output_config: { format: { type: 'json_schema', schema: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          visita: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          firme: { type: 'boolean' },
+          auto: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        },
+        required: ['visita', 'firme', 'auto'] } } },
+      messages: [{ role: 'user', content: `Concesionaria de autos en Buenos Aires. Hoy es ${hoyEnBsAs()} (hora de Buenos Aires; los mensajes están en UTC, 3 horas más).
+${yaEsta ? `Ya tiene agendada una visita: ${yaEsta.visita}.` : 'No tiene visita agendada.'}
+Nuestros autos: ${autos.map((a) => `${a.marca} ${a.modelo} ${a.anio ?? ''}`).join('; ')}.
+Leé la charla y decí si el cliente dijo que viene al salón un día concreto ("voy a la tarde", "paso mañana", "me acerco el viernes", "el martes a las 11").
+"visita": la fecha en que viene, "AAAA-MM-DD HH:MM" si hay hora, o "AAAA-MM-DD" si no la hay. null si no dijo que viene un día concreto, si canceló, o si es la misma visita que ya tiene.
+Si sólo dice que capaz o que avisa ("si puedo el sábado te aviso") y ya tiene una visita firme, null: no se la cambia. Si no tiene ninguna, ponela igual.
+"firme": true sólo si quedó un día y una hora acordados.
+"auto": qué auto nuestro viene a ver, como figura en la lista, o null.
+
+CHARLA:
+${charla}` }],
+    });
+    let dato;
+    try { dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { continue; }
+    const visita = String(dato?.visita ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(visita) || visita.slice(0, 10) < diaDeBsAs()) continue;
+    if (yaEsta && yaEsta.visita === visita) continue;
+    await agendarVisita(env, chat, { visita, auto: dato.auto ? String(dato.auto).slice(0, 80) : yaEsta?.auto ?? null,
+      aConfirmar: !(dato.firme && visita.length > 10), avisar: true, claves: yaEsta?.claves ?? [] });
+  }
+}
+
 async function atenderSolo(env, disparos) {
   const cfg = await configDelBot(env);
   if (!cfg.prueba && !disparos.some((d) => canalActivo(cfg, d.canal))) return;
@@ -6527,6 +6587,9 @@ async function recibirDeMeta(peticion, env, ctx) {
         await atenderAlJefe(env, d.conversacion, d.mensaje)
           .catch((e) => console.error('No se pudo atender a Maxi:', e?.message ?? e));
       }
+      /* La agenda primero: no depende de que la IA conteste (Maxi, 17/12). */
+      if (deClientes.length) await anotarVisitasSinBot(env, deClientes)
+        .catch((e) => console.error('No se pudo anotar la visita:', e?.message ?? e));
       if (deClientes.length) await atenderSolo(env, deClientes);
     })());
   }
