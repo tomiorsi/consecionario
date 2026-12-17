@@ -4929,6 +4929,16 @@ async function laVisitaSigueEnPie(env, chatId, v) {
   }
 }
 
+/* LA HORA COMO SE DICE (Maxi, 17/12: "mañana te espero a las 4 de la tarde"). */
+function horaDicha(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  if (!Number.isFinite(h)) return `a las ${hhmm}`;
+  const h12 = h % 12 || 12;
+  const min = !m ? '' : m === 30 ? ' y media' : m === 15 ? ' y cuarto' : `:${String(m).padStart(2, '0')}`;
+  const parte = h < 12 ? 'de la mañana' : h === 12 ? 'del mediodía' : h < 20 ? 'de la tarde' : 'de la noche';
+  return `${h12 === 1 ? 'a la' : 'a las'} ${h12}${min} ${parte}`;
+}
+
 async function confirmarVisitasDeManana(env) {
   /* APAGADA NO LE ESCRIBE A NADIE (Maxi, 5/11). */
   const cfgVisitas = await configDelBot(env);
@@ -4962,7 +4972,7 @@ async function confirmarVisitasDeManana(env) {
     /* ANTES DE CONFIRMAR, LEER LA CHARLA (Maxi, 27/11: "antes de confirmar una
        visita mirá los últimos mensajes con el cliente. Quizás cancelamos o
        canceló él"). Si se canceló, se movió o no queda claro, no sale nada. */
-    if (!v.confirmacion && !v.aConfirmar) {
+    if (!v.confirmacion) {
       const enPie = await laVisitaSigueEnPie(env, c.id, v);
       if (!enPie.sigue) {
         lineas.push(`${fichaDeVisita(v)}\nNo le mandé la confirmación: ${enPie.motivo}`);
@@ -4978,12 +4988,21 @@ async function confirmarVisitasDeManana(env) {
       `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
           AND creado > datetime('now','-23 hours') LIMIT 1`
     ).bind(c.id).first());
-    if (!enviada && abierta && !v.aConfirmar && canalActivo(cfgVisitas, c.canal)) {
-      const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
-      /* EL TEXTO LO ELIGIÓ MAXI (16/12): "Te espero con el [modelo] listo". Sin
-         preguntar: da la visita por hecha. */
-      const libre = `Hola! ${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}${hora ? ` a las ${hora}` : ''} te espero`
-        + `${v.auto ? ` con el ${v.auto} listo` : ''}, en Pje. Lanín 154, Barracas.`;
+    const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
+    /* SIN HORA TAMBIÉN SE LE ESCRIBE (Maxi, 17/12): el día anterior a las 17, para
+       saber a qué hora viene. Fuera de las 24 h la plantilla de Meta pide una hora:
+       ésos los sigue el equipo. */
+    const puedeSinHora = hora || c.canal !== 'whatsapp' || Boolean(await env.DB.prepare(
+      `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
+          AND creado > datetime('now','-23 hours') LIMIT 1`
+    ).bind(c.id).first());
+    if (!enviada && abierta && puedeSinHora && !(v.aConfirmar && hora) && canalActivo(cfgVisitas, c.canal)) {
+      /* EL TEXTO LO ELIGIÓ MAXI (16/12 y 17/12): con hora, "Mañana te espero a las 4
+         de la tarde con el [modelo] listo"; sin hora, se le pregunta. */
+      const Cuando = `${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}`;
+      const libre = hora
+        ? `Hola! ${Cuando} te espero ${horaDicha(hora)}${v.auto ? ` con el ${v.auto} listo` : ''}, en Pje. Lanín 154, Barracas.`
+        : `Hola! ${Cuando} te espero${v.auto ? ` con el ${v.auto} listo` : ''}. A qué hora te queda cómodo?`;
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
@@ -4998,7 +5017,7 @@ async function confirmarVisitasDeManana(env) {
       v.confirmacion = new Date().toISOString();
       enviada = true;
     }
-    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar ? '\nEs a confirmar: no le mandé nada.' : enviada ? '\nLe mandé la confirmación.' : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
+    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? '\nLe mandé la confirmación.' : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
   if (lineas.length) await anotarAviso(env, `*RECORDATORIOS DE VISITA*\n\n${lineas.join('\n\n')}`);
