@@ -4603,7 +4603,7 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
   await escribirleAlJefe(env,
     `${aConfirmar ? 'Visita a confirmar' : 'Visita agendada'} · ${fichaDeVisita(nueva)}` +
     (nueva.motivo ? `\n${nueva.motivo}` : '') +
-    (aConfirmar ? `\n\n${visita.slice(0, 10) === diaDeBsAs() ? 'QUIERE VENIR HOY: no le contesté nada y el chat queda para el equipo. Escribile vos.' : 'No lo cerró del todo: confirmásela vos.'} Queda en amarillo y no le sale la confirmación de la noche anterior.`
+    (aConfirmar ? `\n\n${visita.slice(0, 10) === diaDeBsAs() ? 'QUIERE VENIR HOY: no le contesté nada y el chat queda para el equipo. Escribile vos.' : 'No lo cerró del todo: confirmásela vos.'} Queda en amarillo y no le sale la confirmación de las 17 del día anterior.`
       : `\n\nSe la confirmé yo. Ponelo en Visita posible.`));
   /* Queda en el panel; por WhatsApp no (Maxi, 24/11). */
 }
@@ -4980,6 +4980,7 @@ async function confirmarVisitasDeManana(env) {
       }
     }
     let enviada = Boolean(v.confirmacion);
+    let preguntoHora = false;
     /* INSTAGRAM Y MESSENGER TAMBIÉN (Maxi, 31/10: "lo que agendás por
        Instagram o Facebook, es todo lo mismo"). Ahí no hay plantillas:
        sólo se puede escribir si la persona habló en las últimas 23 horas.
@@ -4997,27 +4998,30 @@ async function confirmarVisitasDeManana(env) {
           AND creado > datetime('now','-23 hours') LIMIT 1`
     ).bind(c.id).first());
     if (!enviada && abierta && puedeSinHora && !(v.aConfirmar && hora) && canalActivo(cfgVisitas, c.canal)) {
-      /* EL TEXTO LO ELIGIÓ MAXI (16/12 y 17/12): con hora, "Mañana te espero a las 4
-         de la tarde con el [modelo] listo"; sin hora, se le pregunta. */
+      /* EL TEXTO LO ELIGIÓ MAXI (17/12): siempre sin hora, "Mañana te esperamos con el
+         [modelo] listo!". Si no tiene la hora confirmada, un segundo mensaje, con la
+         pausa normal entre partes, le pregunta a qué hora puede venir. Si contesta antes,
+         la cola corta ese segundo mensaje (ver `Envios.alarm`). */
       const Cuando = `${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}`;
-      const libre = hora
-        ? `Hola! ${Cuando} te espero ${horaDicha(hora)}${v.auto ? ` con el ${v.auto} listo` : ''}, en Pje. Lanín 154, Barracas.`
-        : `Hola! ${Cuando} te espero${v.auto ? ` con el ${v.auto} listo` : ''}. A qué hora te queda cómodo?`;
+      const libre = `${Cuando} te esperamos${v.auto ? ` con el ${v.auto} listo` : ''}!`;
+      const pasos = [c.canal === 'whatsapp'
+        ? { plantilla: 'visita_recordatorio',
+            valores: ['qué tal', cuandoEs, hora ?? 'la hora que acordamos', v.auto ?? 'auto'],
+            texto: libre, espera: 0 }
+        : { texto: libre, espera: 0 }];
+      if (!hora) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
       await env.ENVIOS.get(env.ENVIOS.idFromName(`visita-${c.id}`)).encolar(
         { id: c.id, canal: c.canal, externo_id: c.externo_id },
-        [c.canal === 'whatsapp'
-          ? { plantilla: 'visita_recordatorio',
-              valores: ['qué tal', cuandoEs, hora ?? 'la hora que acordamos', v.auto ?? 'auto'],
-              texto: libre, espera: 0 }
-          : { texto: libre, espera: 0 }],
+        pasos,
         'ia', visto, 1);
       v.confirmacion = new Date().toISOString();
       enviada = true;
+      preguntoHora = !hora;
     }
-    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? '\nLe mandé la confirmación.' : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
+    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
   if (lineas.length) await anotarAviso(env, `*RECORDATORIOS DE VISITA*\n\n${lineas.join('\n\n')}`);
