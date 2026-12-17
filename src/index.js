@@ -3681,10 +3681,12 @@ export class Envios extends DurableObject {
             `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
                 AND creado > datetime('now','-23 hours') LIMIT 1`
           ).bind(paso.chat.id).first();
+          /* En la charla queda lo que salió de verdad: si fue la plantilla, su texto. */
+          const texto = reciente ? paso.texto : textoDe(paso.plantilla, paso.valores ?? []);
           const id = reciente
-            ? await mandarUno(this.env, paso.chat, paso.texto)
+            ? await mandarUno(this.env, paso.chat, texto)
             : await mandarPlantilla(this.env, paso.chat, paso.plantilla, paso.valores ?? []);
-          await guardarSaliente(this.env, paso.chat.id, paso.texto, paso.autor, id);
+          await guardarSaliente(this.env, paso.chat.id, texto, paso.autor, id);
         } else if (sigue) {
           const id = await mandarUno(this.env, paso.chat, paso.texto);
           await guardarSaliente(this.env, paso.chat.id, paso.texto, paso.autor, id);
@@ -4894,7 +4896,7 @@ async function avisarInstagramAMaxi(env, chat, motivo) {
    sigue en pie, confirmás día y hora, que los estamos esperando. Y a
    nosotros, la agenda al día. Clientes tibios, sin ser pesados: UN mensaje.
    - Al cliente: texto libre si la ventana de 24 h está abierta; si no,
-     la plantilla aprobada `visita_recordatorio`.
+     la plantilla aprobada `visita_hola` (sin variables).
    - A Maxi: "Confirmaciones de mañana" a las 20, "Mañana" a las 21 y
      "Hoy en el salón" a las 7:30.
    - Si el cliente contesta, aviso a Maxi con lo que dijo: el chat ya
@@ -4980,24 +4982,21 @@ async function confirmarVisitasDeManana(env) {
       }
     }
     let enviada = Boolean(v.confirmacion);
+    let enviadaAhora = false;
     let preguntoHora = false;
     /* INSTAGRAM Y MESSENGER TAMBIÉN (Maxi, 31/10: "lo que agendás por
        Instagram o Facebook, es todo lo mismo"). Ahí no hay plantillas:
        sólo se puede escribir si la persona habló en las últimas 23 horas.
        Si no, se lo confirma el equipo. */
-    const abierta = c.canal === 'whatsapp' || Boolean(await env.DB.prepare(
+    /* Escribió en las últimas 23 horas: va el texto libre. Si no, por WhatsApp va la
+       plantilla "Hola, cómo estás? Todo bien?" (Maxi, 17/12), que abre la charla y
+       no pide hora. Sin la ventana, por Instagram o Facebook no se escribe. */
+    const escribioHace23h = Boolean(await env.DB.prepare(
       `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
           AND creado > datetime('now','-23 hours') LIMIT 1`
     ).bind(c.id).first());
     const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
-    /* SIN HORA TAMBIÉN SE LE ESCRIBE (Maxi, 17/12): el día anterior a las 17, para
-       saber a qué hora viene. Fuera de las 24 h la plantilla de Meta pide una hora:
-       ésos los sigue el equipo. */
-    const puedeSinHora = hora || c.canal !== 'whatsapp' || Boolean(await env.DB.prepare(
-      `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
-          AND creado > datetime('now','-23 hours') LIMIT 1`
-    ).bind(c.id).first());
-    if (!enviada && abierta && puedeSinHora && !(v.aConfirmar && hora) && canalActivo(cfgVisitas, c.canal)) {
+    if (!enviada && (c.canal === 'whatsapp' || escribioHace23h) && !(v.aConfirmar && hora) && canalActivo(cfgVisitas, c.canal)) {
       /* EL TEXTO LO ELIGIÓ MAXI (17/12): siempre sin hora, "Mañana te esperamos con el
          [modelo] listo!". Si no tiene la hora confirmada, un segundo mensaje, con la
          pausa normal entre partes, le pregunta a qué hora puede venir. Si contesta antes,
@@ -5005,11 +5004,11 @@ async function confirmarVisitasDeManana(env) {
       const Cuando = `${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}`;
       const libre = `${Cuando} te esperamos${v.auto ? ` con el ${v.auto} listo` : ''}!`;
       const pasos = [c.canal === 'whatsapp'
-        ? { plantilla: 'visita_recordatorio',
-            valores: ['qué tal', cuandoEs, hora ?? 'la hora que acordamos', v.auto ?? 'auto'],
-            texto: libre, espera: 0 }
+        ? { plantilla: 'visita_hola', valores: [], texto: libre, espera: 0 }
         : { texto: libre, espera: 0 }];
-      if (!hora) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
+      /* LA HORA SE PREGUNTA SÓLO CON LA VENTANA ABIERTA: fuera de las 24 h Meta no deja
+         texto libre, y lo que sale es el saludo y nada más. */
+      if (!hora && escribioHace23h) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
@@ -5019,9 +5018,12 @@ async function confirmarVisitasDeManana(env) {
         'ia', visto, 1);
       v.confirmacion = new Date().toISOString();
       enviada = true;
-      preguntoHora = !hora;
+      enviadaAhora = true;
+      preguntoHora = !hora && escribioHace23h;
     }
-    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
+    /* Fuera de las 24 h sólo sale el saludo: la confirmación no va sola. Se lo decimos a Maxi. */
+    const fueraDeVentana = enviadaAhora && !escribioHace23h;
+    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (fueraDeVentana ? '\nHace más de 24 horas que no escribe: le mandé sólo el saludo. La confirmación no sale sola.' : preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
   if (lineas.length) await anotarAviso(env, `*RECORDATORIOS DE VISITA*\n\n${lineas.join('\n\n')}`);
