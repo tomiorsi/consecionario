@@ -59,12 +59,11 @@ export const PLANTILLAS = [
     ejemplo: ['jueves 12/11 16:00 h', 'Martín Pérez', 'BMW 330i, permuta con su auto', 'Viene desde Mar del Plata'],
   },
   {
-    nombre: 'visita_recordatorio',
+    nombre: 'visita_hola',
     categoria: 'UTILITY',
-    porque: 'Recordatorio de una visita acordada.',
-    texto: 'Hola {{1}}! Buen día. Te escribo para confirmar que {{2}} a las {{3}} te esperamos '
-         + 'en el salón, en Pje. Lanín 154, Barracas, para ver el {{4}}. Sigue todo en pie?',
-    ejemplo: ['Martín', 'el jueves', '16:00', 'BMW 330i'],
+    porque: 'Abre la charla con quien tiene una visita agendada y hace más de 24 horas que no escribe.',
+    texto: 'Hola, cómo estás? Todo bien?',
+    ejemplo: [],
   },
   {
     nombre: 'visita_no_vino',
