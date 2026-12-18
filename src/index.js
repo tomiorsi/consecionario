@@ -3079,8 +3079,6 @@ async function mandarUno(env, chat, texto, { comentarioId = null } = {}) {
      Está impecable, sin un detalle por afuera ni adentro.
         10 s
      https://www.mannaselected.com.ar/auto/...
-        12 s
-     Qué te pareció?
 
    EL LINK NO SE REPITE: si ya se mandó en esta conversación, no vuelve a
    salir. Repetirlo es justo lo que delata a un robot.
@@ -3441,16 +3439,16 @@ async function mandarRespuesta(env, chat, {
     aWhatsapp && chat.canal !== 'whatsapp' ? A_WHATSAPP : null,
   ].filter(Boolean);
 
-  /* LA PREGUNTA VA DESPUÉS DEL LINK (Maxi, 3/12: "La pregunta, si lo estás
-     pensando para compra directa o tenés un vehículo para entregar, va después
-     del link. Lo último tiene que ser la pregunta porque es como el call to
-     action"). Si el link sale más tarde (a los 4 minutos), la pregunta se saca
-     de esta respuesta y sale después del link.
-     DESDE EL 15/12 ESA PREGUNTA ES "Qué te pareció?" (Maxi: "cuando mandemos el
-     link, en reemplazo a la pregunta... vamos a preguntar qué te pareció"). Si el
-     modelo igual escribe la de compra directa junto con un link, se cambia acá. */
-  const esLaPregunta = /[^.!?\n]*(compra directa[^?]*|qué te pareció\s*)\?/i;
-  if (autor === 'ia' && link) partes = partes.map((t) => t.replace(esLaPregunta, (q) => (/^\s/.test(q) ? ' ' : '') + PREGUNTA_TRAS_EL_LINK));
+  /* SIN PREGUNTA AL FINAL (Maxi, 18/12: "esa pregunta ... no la hagas más"). Ya no se
+     cierra con "Qué te pareció?". Si la respuesta trae el link, también se saca la
+     pregunta de compra directa o entrega. Si el link sale más tarde (a los 4 minutos),
+     la pregunta se saca de esta respuesta y no sale después. */
+  const esLaPregunta = /[^.!?\n]*(compra directa[^?]*|qu[eé] te pare(ci[oó]|ce)\s*)\?/i;
+  const esQueTePareci = /[^.!?\n]*qu[eé] te pare(ci[oó]|ce)\s*\?/i;
+  if (autor === 'ia') {
+    partes = partes.map((t) => t.replace(link ? esLaPregunta : esQueTePareci, '').trim()).filter(Boolean);
+    if (!partes.length && !fijos.length) return { partes: 0 };
+  }
   const autoDelLink = autor === 'ia' && !link ? await autoParaLinkYPregunta(env, chat, partes[0] ?? '') : null;
   if (autoDelLink) {
     const conPregunta = partes.findIndex((t) => esLaPregunta.test(t));
@@ -3490,15 +3488,15 @@ async function mandarRespuesta(env, chat, {
       resto, autor, visto, humanoAntes);
   }
   if (autoDelLink) {
-    try { await programarLinkYPregunta(env, chat, autoDelLink, textos); }
+    try { await programarLinkYPregunta(env, chat, autoDelLink); }
     catch (e) { console.error('No se pudo programar el link:', e?.message ?? e); }
   }
   return { partes: pasos.length };
 }
 
 /* EL LINK A LOS 4 MINUTOS Y LA PREGUNTA (Maxi, 26/11: "vos le das la
-   respuesta corta, a los 4 minutos le mandás el link"). Después del link va
-   "Qué te pareció?" (Maxi, 15/12). Va en su propia cola (`seguir-`),
+   respuesta corta, a los 4 minutos le mandás el link"). Después del link no va
+   ninguna pregunta (Maxi, 18/12). Va en su propia cola (`seguir-`),
    así una respuesta nueva del bot no la pisa; y si el cliente escribe en
    esos 4 minutos, no sale: lo que dijo lo contesta el bot. Una sola vez por
    chat, sólo si todavía no le mandamos el link de ningún auto y si lo que
@@ -3509,8 +3507,6 @@ export function esQuejaDePrecio(texto) {
   return /dubai|en pedo|re caro|muy caro|qué caro|que caro|carisimo|carísimo|no lo vale|una locura|un robo|chorros|flasharon|deliran|delirio/.test(t)
     || (/precio|usd|lucas|palos|mil/.test(t) && /🤣|😂|jaja|jsjs|caro/.test(t));
 }
-/* Lo que se pregunta después del link de un auto (Maxi, 15/12). */
-const PREGUNTA_TRAS_EL_LINK = 'Qué te pareció?';
 
 async function autoNombradoEnLaCharla(env, chatId, loQueVaASalir = '') {
   const { results: dichos } = await env.DB.prepare(
@@ -3550,17 +3546,12 @@ async function autoParaLinkYPregunta(env, chat, loQueVaASalir = '') {
   return await autoNombradoEnLaCharla(env, chat.id, loQueVaASalir);
 }
 
-async function programarLinkYPregunta(env, chat, auto, planeados = []) {
+async function programarLinkYPregunta(env, chat, auto) {
   const hechos = (await leerEstado(env, 'link_y_pregunta'))?.valor ?? {};
   if (hechos[chat.id]) return;
   hechos[chat.id] = new Date().toISOString();
   await guardarEstado(env, 'link_y_pregunta', Object.fromEntries(Object.entries(hechos).slice(-500)));
   const pasos = [{ texto: SITIO + enlaceDe(auto), espera: ESPERA_LINK_Y_PREGUNTA }];
-  /* LA PREGUNTA UNA SOLA VEZ (Maxi, 2/12, caso 3559-4526: salió antes y después del
-     link). Lo que esta misma respuesta tiene en la cola todavía no está en la base:
-     si ya la trae, después del link no va nada más. */
-  const yaLaTrae = planeados.some((t) => /qué te pareció/i.test(String(t ?? '')));
-  if (!yaLaTrae) pasos.push({ texto: PREGUNTA_TRAS_EL_LINK, espera: PAUSA_TRAS_EL_LINK });
   const visto = (await env.DB.prepare(
     `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
   ).bind(chat.id).first())?.n ?? 0;
@@ -5884,12 +5875,11 @@ async function linkACallados(env) {
     const visto = (await env.DB.prepare(
       `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
     ).bind(c.id).first())?.n ?? 0;
-    /* Y A LOS 5-10 MINUTOS, LA PREGUNTA (Maxi, 27/11: "si no, es una cagada,
-       porque la dejás ahí medio muerto al flaco"). Desde el 15/12 es "Qué te
-       pareció?". Si contesta antes, la cola se corta sola. */
+    /* El link solo y después la frase (Maxi, 27/11: "si no, es una cagada,
+       porque la dejás ahí medio muerto al flaco"). Desde el 18/12 no se
+       pregunta nada más después del link. */
     const pasos = [{ texto: SITIO + enlaceDe(nombrados[0]), espera: 0 },
-      { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK },
-      { texto: PREGUNTA_TRAS_EL_LINK, espera: conVaivén(6 * 60 * 1000) }];
+      { texto: FRASE_LINK_A_CALLADOS, espera: PAUSA_TRAS_EL_LINK }];
     await env.ENVIOS.get(env.ENVIOS.idFromName(`link-${c.id}`))
       .encolar({ id: c.id, canal: c.canal, externo_id: c.externo_id }, pasos, 'ia', visto, 0);
   }
