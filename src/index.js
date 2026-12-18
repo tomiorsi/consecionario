@@ -2406,7 +2406,8 @@ function mandoAlgoConcreto(mensajes) {
   const suyos = [];
   while (i >= 0 && lista[i].direccion === 'entrante') suyos.push(lista[i--]);
   if (!suyos.length || i < 0) return false;
-  const cierre = /^[\s\p{Extended_Pictographic}\p{P}]*((ok(a|ey)?|oki|dale|listo|gracias|muchas|mil|perfecto|genial|joya|buen[ií]simo|b[aá]rbaro|excelente|lo vi|visto|s[ií]|bueno|de una|abrazo|saludos|igualmente|vos tambi[eé]n|crack|capo|maestro|hermano|che)[\s\p{Extended_Pictographic}\p{P}]*)*$/iu;
+  /* "Sí señor" de cierre también cuenta (Maxi, 17/12: el bot contestó "Si señor" a un "Si señor" y el cierre no lo reconocía, así que lo forzaba a responder). */
+  const cierre = /^[\s\p{Extended_Pictographic}\p{P}]*((ok(a|ey)?|oki|dale|listo|gracias|muchas|mil|perfecto|genial|joya|buen[ií]simo|b[aá]rbaro|excelente|lo vi|visto|s[ií](?:[\s\p{P}]*se[ñn]or)?|bueno|de una|abrazo|saludos|igualmente|vos tambi[eé]n|crack|capo|maestro|hermano|che)[\s\p{Extended_Pictographic}\p{P}]*)*$/iu;
   return suyos.some((m) => {
     if (m.tipo === 'sticker' || m.tipo === 'reaccion') return false;
     if (['imagen', 'video', 'audio', 'ubicacion', 'documento'].includes(m.tipo)) return true;
