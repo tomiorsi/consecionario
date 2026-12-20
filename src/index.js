@@ -540,7 +540,8 @@ async function firmaDeMetaValida(crudo, cabecera, secreto) {
    forma; acá queda una sola: id, título y texto del anuncio. */
 /* LA IMAGEN Y LA HORA TAMBIÉN (Maxi, 16/12, Miguel …3200: volvió por un anuncio
    nuevo y el bot le habló de la GLA, que era de la charla vieja). Muchos anuncios
-   no nombran el auto en el texto: se reconoce por la imagen. La hora dice desde
+   no nombran el auto en el texto: entonces no se adivina por la imagen (18/12),
+   el bot pregunta. La hora dice desde
    qué mensaje de la charla manda este anuncio (ver `anuncioNuevo`). */
 function anuncioDe(ref, canal, marca = null) {
   if (!ref) return null;
@@ -2302,11 +2303,16 @@ async function loQueSeDiceEnElReel(env, video) {
   }
 }
 
-async function deQueEs(env, clave, { texto = '', imagen = null, video = null } = {}) {
+/* `soloTexto`: para los anuncios. El auto de un anuncio sale sólo de su título
+   o de su texto, nunca de la foto ni de lo guardado de una foto (Maxi, 18/12:
+   a un anuncio el bot le contestó con un auto que no era el que buscaba el
+   cliente, y ese reconocimiento quedaba guardado para todo el anuncio). Lo que
+   no nombra un auto queda como "general" y el bot pregunta cuál le interesa. */
+async function deQueEs(env, clave, { texto = '', imagen = null, video = null, soloTexto = false } = {}) {
   if (!clave) return null;
   const guardadas = (await leerEstado(env, 'publicaciones'))?.valor ?? {};
   const k = CLAVE_PUBLICACION(clave);
-  if (guardadas[k]) return guardadas[k];
+  if (!soloTexto && guardadas[k]) return guardadas[k];
 
   const { results: autos } = await env.DB.prepare(
     `SELECT id, marca, modelo, anio, estado FROM autos WHERE estado IN ('publicado','vendido')
@@ -2325,7 +2331,7 @@ async function deQueEs(env, clave, { texto = '', imagen = null, video = null } =
     if (uno) res = { tipo: 'auto', auto: uno.id };
   }
 
-  if (!res && env.ANTHROPIC_API_KEY && (t || imagen)) {
+  if (!res && !soloTexto && env.ANTHROPIC_API_KEY && (t || imagen)) {
     try {
       const client = clienteIA(env, 'De qué auto es el posteo');
       const fotoDelPosteo = imagen ? await imagenParaClaude(imagen) : null;
@@ -2369,6 +2375,7 @@ Tiene que ser ese auto: misma marca y mismo modelo. Si es otro que no está en l
     }
   }
   res = res ?? { tipo: 'general' };
+  if (soloTexto) return res;
   /* UN POSTEO SIN MIRAR SU IMAGEN NO QUEDA COMO "general": se vuelve a probar.
      Vale igual para Instagram y para Facebook; un anuncio no tiene imagen
      que mirar, así que ese sí queda guardado. */
@@ -2566,10 +2573,11 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   }
   if (simulacion?.posteo) posteo = simulacion.posteo;
 
-  /* EL ANUNCIO TAMBIÉN SE RECONOCE, por si su título no dice el modelo. */
+  /* EL ANUNCIO SE RECONOCE SÓLO POR SU TEXTO (título o texto del anuncio). Si no
+     nombra un auto, no se adivina por la foto: el bot pregunta cuál le interesa. */
   const delAnuncio = !publicacion && anuncio && (anuncio.titulo || anuncio.texto || anuncio.imagen || anuncio.video)
     ? await deQueEs(env, `${anuncio.imagen || anuncio.video ? 'anuncio-img' : 'anuncio'}:${anuncio.id ?? `${anuncio.titulo}|${anuncio.texto}`.slice(0, 120)}`,
-      { texto: [anuncio.titulo, anuncio.texto].filter(Boolean).join('\n'), imagen: anuncio.imagen ?? null, video: anuncio.video ?? null })
+      { texto: [anuncio.titulo, anuncio.texto].filter(Boolean).join('\n'), imagen: anuncio.imagen ?? null, video: anuncio.video ?? null, soloTexto: true })
     : null;
   /* UN LINK A UNA PUBLICACIÓN NUESTRA DE INSTAGRAM, pegado en el chat
      (Maxi, 1/11: lo mandaron por WhatsApp y el bot pidió que le dijeran
