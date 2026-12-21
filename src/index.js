@@ -4882,6 +4882,23 @@ async function sumarAImportantesSiHayFotos(env, chatId) {
   await guardarEstado(env, 'importantes', [...lista, chatId]);
 }
 
+/* Cliente que deja su auto (permuta o consignación) y todavía no mandó fotos (regla del 21/12:
+   "este tipo de conversaciones no van a importante hasta que no pasen fotos"). Sólo frena
+   la entrada por "pasar a persona": una oferta de precio por nuestro auto sigue entrando
+   en el momento. Con fotos ya cargadas, no frena nada (lo decide sumarAImportantesSiHayFotos). */
+async function ofreceSuAutoSinFotos(env, chatId) {
+  const fotos = await env.DB.prepare(
+    `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
+        AND tipo IN ('imagen', 'video') LIMIT 1`
+  ).bind(chatId).first();
+  if (fotos) return false;
+  const habla = await env.DB.prepare(
+    `SELECT group_concat(lower(COALESCE(texto,'')), ' ') AS t FROM mensajes
+      WHERE conversacion_id = ? AND direccion = 'entrante' AND tipo = 'texto'`
+  ).bind(chatId).first();
+  return /permut|parte de pago|consign|vender (mi|el m[ií]o|la m[ií]a)|me (lo|la) tom|toman? (mi|el|la|un|una|usad)|mi (auto|camioneta|coche|veh[ií]culo)/.test(habla?.t ?? '');
+}
+
 /* Sólo al panel, una por persona cada 24 h (Maxi, 24/11: nada por WhatsApp). */
 async function avisarInstagramAMaxi(env, chat, motivo) {
   const quien = `@${chat.nombre ?? 'sin nombre'}`;
@@ -6200,8 +6217,9 @@ async function atenderSolo(env, disparos) {
         r.derivar = r.derivar ?? 'Quiere venir hoy: lo sigue el equipo';
       }
       /* TODO CHAT QUE EL BOT PASA AL EQUIPO VA A IMPORTANTE (Maxi, 30/11):
-         si no, nadie lo ve y el cliente queda colgado. */
-      if (r.derivar) {
+         si no, nadie lo ve y el cliente queda colgado. EXCEPTO EL QUE OFRECE SU AUTO SIN
+         FOTOS (regla del 21/12): entra cuando llegan las fotos. */
+      if (r.derivar && !(await ofreceSuAutoSinFotos(env, chat.id).catch(() => false))) {
         await sumarAImportantes(env, chat.id).catch((e) => console.error('Importantes:', e?.message ?? e));
       }
       if (r.derivar) {
