@@ -150,6 +150,20 @@ export const PLANTILLAS = [
     texto: 'Gracias de corazón! Un abrazo grande de todo el equipo de Manna Selected.',
     ejemplo: [],
   },
+  {
+    nombre: 'retomar_charla',
+    categoria: 'MARKETING',
+    porque: 'A las 48 horas de una charla importante que quedó sin respuesta, con el nombre de la persona.',
+    texto: 'Hola {{1}}, cómo estás? Quería retomar la charla que tuvimos el {{2}}.',
+    ejemplo: ['Ana', 'sábado'],
+  },
+  {
+    nombre: 'retomar_charla_sn',
+    categoria: 'MARKETING',
+    porque: 'Lo mismo, cuando no tenemos un nombre que usar.',
+    texto: 'Hola, cómo estás? Quería retomar la charla que tuvimos el {{1}}.',
+    ejemplo: ['sábado'],
+  },
 ];
 
 /* EL IDIOMA ES UNO SOLO Y ES EL DE ACÁ. 'es_AR' y no 'es': el texto está
