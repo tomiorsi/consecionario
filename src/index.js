@@ -902,20 +902,12 @@ async function guardarEntrantes(env, lista) {
     /* LA FOTO DE SU AUTO, A IMPORTANTE AL LLEGAR (Maxi, 22/11: "mandaron algunas
        fotos y no los pusiste en importante"). Gus mandó la foto de su 323i y
        Maxi tomó la charla al toque: el bot ya no pasó y no quedó. Ahora no
-       depende de quién conteste: si llega una foto o un video y el cliente habló
-       de su auto (tengo un..., mi auto, permuta, parte de pago, vender el mío,
-       consignación) o el chat ya está marcado para tasar, entra a Importante. */
+       depende de quién conteste. Desde el 22/12 (Maxi: "cuando mandan fotos, va
+       importante. Punto.") toda foto o video del cliente entra a Importante, de lo que
+       sea que hable y de cómo esté marcado el chat. */
     if (r.meta?.changes && (m.direccion ?? 'entrante') === 'entrante' && ['imagen', 'video'].includes(m.tipo)) {
       try {
-        const ch = await env.DB.prepare('SELECT tipo, nota FROM conversaciones WHERE id = ?').bind(conv.id).first();
-        const habla = await env.DB.prepare(
-          `SELECT group_concat(lower(COALESCE(texto,'')), ' ') AS t FROM mensajes
-            WHERE conversacion_id = ? AND direccion = 'entrante' AND tipo = 'texto'`
-        ).bind(conv.id).first();
-        const ofrece = /tengo (un|una)\b|mi (auto|camioneta|coche|vehículo|vehiculo)|permut|parte de pago|toman? usad|me (lo|la) tom|vender (mi|el mío|el mio|la mía|la mia)|consign|tasar|cotiz/.test(habla?.t ?? '');
-        if (ofrece || ['permuta', 'vendedor'].includes(ch?.tipo) || String(ch?.nota ?? '').startsWith('Para tasar')) {
-          await sumarAImportantesSiHayFotos(env, conv.id);
-        }
+        await sumarAImportantesSiHayFotos(env, conv.id, { siempre: true });
       } catch (e) {
         console.error('Importantes al llegar la foto:', e?.message ?? e);
       }
@@ -4855,7 +4847,7 @@ async function sumarAImportantes(env, chatId) {
   await guardarEstado(env, 'importantes', [...lista, chatId]);
 }
 
-async function sumarAImportantesSiHayFotos(env, chatId) {
+async function sumarAImportantesSiHayFotos(env, chatId, { siempre = false } = {}) {
   /* Los chats del equipo (Maxi y Colo) nunca son Importante (22/11: entró el de Maxi). */
   if (chatId === COLO_CHAT) return;
   const jefe = await chatDelJefe(env);
@@ -4863,7 +4855,8 @@ async function sumarAImportantesSiHayFotos(env, chatId) {
   const lista = (await leerEstado(env, 'importantes'))?.valor ?? [];
   if (lista.includes(chatId)) return;
   const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
-  if (sacados.includes(chatId)) return;
+  /* Con `siempre` (la foto que llega acaba de entrar), no cuenta que se haya sacado a mano. */
+  if (!siempre && sacados.includes(chatId)) return;
   const fotos = await env.DB.prepare(
     `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
         AND tipo IN ('imagen', 'video') LIMIT 1`
