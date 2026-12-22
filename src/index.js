@@ -4909,7 +4909,7 @@ async function avisarInstagramAMaxi(env, chat, motivo) {
 }
 
 /* ── LA NOCHE ANTES DE LA VISITA (Maxi, 6/11, antes era a la mañana) ──
-   El día anterior a las 17 (antes 20, Maxi 14/12) se le confirma la visita del día siguiente: si
+   El día anterior a las 14 (antes 17 y 20) se le confirma la visita del día siguiente: si
    sigue en pie, confirmás día y hora, que los estamos esperando. Y a
    nosotros, la agenda al día. Clientes tibios, sin ser pesados: UN mensaje.
    - Al cliente: texto libre si la ventana de 24 h está abierta; si no,
@@ -5013,7 +5013,7 @@ async function confirmarVisitasDeManana(env) {
           AND creado > datetime('now','-23 hours') LIMIT 1`
     ).bind(c.id).first());
     const hora = v.visita.length > 10 ? v.visita.slice(11, 16) : null;
-    if (!enviada && (c.canal === 'whatsapp' || escribioHace23h) && !(v.aConfirmar && hora) && canalActivo(cfgVisitas, c.canal)) {
+    if (!enviada && (c.canal === 'whatsapp' || escribioHace23h) && canalActivo(cfgVisitas, c.canal)) {
       /* EL TEXTO LO ELIGIÓ MAXI (17/12): siempre sin hora, "Mañana te esperamos con el
          [modelo] listo!". Si no tiene la hora confirmada, un segundo mensaje, con la
          pausa normal entre partes, le pregunta a qué hora puede venir. Si contesta antes,
@@ -5025,7 +5025,7 @@ async function confirmarVisitasDeManana(env) {
         : { texto: libre, espera: 0 }];
       /* LA HORA SE PREGUNTA SÓLO CON LA VENTANA ABIERTA: fuera de las 24 h Meta no deja
          texto libre, y lo que sale es el saludo y nada más. */
-      if (!hora && escribioHace23h) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
+      if ((!hora || v.aConfirmar) && escribioHace23h) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
@@ -5036,7 +5036,7 @@ async function confirmarVisitasDeManana(env) {
       v.confirmacion = new Date().toISOString();
       enviada = true;
       enviadaAhora = true;
-      preguntoHora = !hora && escribioHace23h;
+      preguntoHora = (!hora || v.aConfirmar) && escribioHace23h;
     }
     /* Fuera de las 24 h sólo sale el saludo: la confirmación no va sola. Se lo decimos a Maxi. */
     const fueraDeVentana = enviadaAhora && !escribioHace23h;
@@ -7079,10 +7079,10 @@ export default {
        ni la lista de las 8, ni el resumen de las 8:30, ni el repaso de las 21, ni el
        resumen de las 23. Se arman a pedido (/api/admin/lista-del-dia, /resumen,
        /resumen-noche). */
-    /* LAS 17 EN BUENOS AIRES: se confirman las visitas de mañana (Maxi, 14/12:
-       "día miércoles 5 de la tarde le mandás confirmación a todos los que vienen
-       el jueves"; antes era a las 20, 6/11). Así hay tiempo de reacomodar. */
-    if (hora === 20 && minutoDelReloj < 5) {
+    /* LAS 14 EN BUENOS AIRES (17 UTC): se confirman las visitas de mañana (Maxi, 22/12:
+       "empezá a mandarla a las 14"; antes 17 el 14/12 y 20 el 6/11). Así hay tiempo de
+       reacomodar. */
+    if (hora === 17 && minutoDelReloj < 5) {
       await confirmarVisitasDeManana(env).catch((e) =>
         anotarAviso(env, `No pude confirmar las visitas de mañana: ${String(e?.message ?? e).slice(0, 200)}`));
     }
