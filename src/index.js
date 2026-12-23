@@ -31,6 +31,7 @@ import { mismaPregunta } from './preguntas.js';
 import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
+import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4759,6 +4760,22 @@ window.addEventListener('message', async (e) => {
 vuelta();
 setInterval(vuelta, 2 * 60 * 1000);
 </script></body></html>`;
+/* Las manos de `importantes.js`. */
+const manosImportantes = (env) => ({
+  leer: async (clave) => (await leerEstado(env, clave))?.valor ?? null,
+  guardar: (clave, valor) => guardarEstado(env, clave, valor),
+});
+/* Las dos consultas entran por índice: la clave del chat y (conversacion_id, creado). */
+const sacarImportantesSinRespuesta = (env) => sacarSinRespuesta(manosImportantes(env), async (id, desde) => {
+  const c = await env.DB.prepare('SELECT ultimo FROM conversaciones WHERE id = ?').bind(id).first();
+  if (!c) return null;
+  const persona = await env.DB.prepare(
+    `SELECT 1 FROM mensajes WHERE conversacion_id = ? AND creado >= datetime(?)
+        AND direccion = 'saliente' AND autor = 'persona' LIMIT 1`
+  ).bind(id, desde).first();
+  return { ultimo: c.ultimo, respondio: Boolean(persona) };
+});
+
 async function etiquetasPendientes(env) {
   const puestas = new Set((await leerEstado(env, 'etiquetas_puestas'))?.valor ?? []);
   const jefe = await chatDelJefe(env);
@@ -4813,10 +4830,21 @@ async function etiquetasPendientes(env) {
   if (sacar.length) {
     const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
     await guardarEstado(env, 'importantes_sacados', [...new Set([...sacados, ...sacar])].slice(-2000));
-    await guardarEstado(env, 'importantes', lista.filter((id) => !sacar.includes(id)));
+    await guardarImportantes(manosImportantes(env), lista.filter((id) => !sacar.includes(id)));
   }
   const fueraDeImportante = new Set([
     ...sacar, ...((await leerEstado(env, 'importantes_sacados'))?.valor ?? [])]);
+  /* Los que salieron por 7 días sin respuesta están quietos: no vienen entre los
+     recientes y hay que traerlos aparte para sacarles la etiqueta. */
+  const vencidos = ((await leerEstado(env, 'importantes_vencidos'))?.valor ?? [])
+    .filter((id) => fueraDeImportante.has(id) && !porId.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`));
+  if (vencidos.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT id, externo_id, tipo FROM conversaciones
+        WHERE id IN (${vencidos.map(() => '?').join(',')}) AND canal = 'whatsapp'`
+    ).bind(...vencidos).all();
+    for (const c of results ?? []) porId.set(c.id, c);
+  }
   const vistos = new Set();
   const quitar = [...fueraDeImportante]
     .filter((id) => porId.has(id) && !fuera.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`))
@@ -4845,7 +4873,7 @@ async function sumarAImportantes(env, chatId) {
   if (lista.includes(chatId)) return;
   const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
   if (sacados.includes(chatId)) return;
-  await guardarEstado(env, 'importantes', [...lista, chatId]);
+  await guardarImportantes(manosImportantes(env), [...lista, chatId]);
 }
 
 async function sumarAImportantesSiHayFotos(env, chatId, { siempre = false } = {}) {
@@ -4873,7 +4901,7 @@ async function sumarAImportantesSiHayFotos(env, chatId, { siempre = false } = {}
       LIMIT 1`
   ).bind(chatId).first();
   if (otro) return;
-  await guardarEstado(env, 'importantes', [...lista, chatId]);
+  await guardarImportantes(manosImportantes(env), [...lista, chatId]);
 }
 
 /* Cliente que deja su auto (permuta o consignación) y todavía no mandó fotos (regla del 21/12:
@@ -7142,7 +7170,11 @@ export default {
     catch (e) { console.error('No salieron los recordatorios:', e?.message ?? e); }
     try { await recordarVisitas(env); }
     catch (e) { console.error('No se pudieron recordar las visitas:', e?.message ?? e); }
-    void minuto;
+    /* IMPORTANTES SIN RESPUESTA, UNA VEZ POR DÍA: a las 9 de Buenos Aires (12 UTC). */
+    if (hora === 12 && minuto < 5) {
+      try { await sacarImportantesSinRespuesta(env); }
+      catch (e) { console.error('No se revisaron los importantes:', e?.message ?? e); }
+    }
 
     if (hora === 4) {
       const r = await env.DB.prepare(
@@ -7259,7 +7291,28 @@ async function admin(peticion, env, ruta, metodo, ctx) {
         ORDER BY c.ultimo DESC
         LIMIT 200`
     ).all();
-    return json({ chats: results });
+    /* IMPORTANTES (23/12): los ids de la lista y, aparte, los que ya no entran en los
+       200 de arriba, para que el botón los muestre a todos. */
+    const importantes = (await leerEstado(env, 'importantes'))?.valor ?? [];
+    const estan = new Set((results ?? []).map((c) => c.id));
+    const faltan = importantes.filter((id) => !estan.has(id)).slice(-90);
+    let importantesViejos = [];
+    if (faltan.length) {
+      importantesViejos = (await env.DB.prepare(
+        `SELECT c.id, c.canal, c.externo_id, c.nombre, c.humano, c.nota, c.ultimo,
+                c.tipo, c.etapa, c.perdido, 1 AS cantidad,
+                (SELECT m.texto FROM mensajes m WHERE m.conversacion_id = c.id
+                  ORDER BY m.creado DESC, m.id DESC LIMIT 1) AS adelanto,
+                (SELECT m.clase FROM mensajes m WHERE m.conversacion_id = c.id
+                  ORDER BY m.creado DESC, m.id DESC LIMIT 1) AS clase
+           FROM conversaciones c WHERE c.id IN (${faltan.map(() => '?').join(',')})
+          ORDER BY c.ultimo DESC`
+      ).bind(...faltan).all()).results ?? [];
+    }
+    return json({
+      chats: results, importantes, importantesViejos,
+      etiquetas: estadoEtiquetas((await leerEstado(env, 'etiquetas_latido'))?.valor),
+    });
   }
 
   /* BUSCAR EN LOS MENSAJES (30/10: los que preguntaron por el 118).
@@ -7635,7 +7688,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
       }
       const nueva = [...new Set([...actual, ...(cuerpo.agregar ?? []).map(Number)])]
         .filter((id) => Number.isInteger(id) && id > 0 && !sacar.has(id));
-      await guardarEstado(env, 'importantes', nueva);
+      await guardarImportantes(manosImportantes(env), nueva);
       return json({ chats: nueva });
     }
   }

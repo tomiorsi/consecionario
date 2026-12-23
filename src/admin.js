@@ -1318,9 +1318,12 @@ textarea{ resize:vertical; min-height:6rem; line-height:1.6 }
 
       <!-- PARA TASAR: los autos que dejaron para evaluar, en permuta o en
            consignación. La IA los marca sola; este botón los deja solos
-           en la lista. Es la "lista de importantes" de WhatsApp, pero acá:
-           las etiquetas de la app no se pueden poner desde el sistema. -->
+           en la lista.
+           IMPORTANTES: la misma lista que la etiqueta de WhatsApp, pero la
+           lleva el servidor: sigue completa aunque se corten las etiquetas. -->
+      <div class="nota oculto" id="etiquetasCortadas" role="status"></div>
       <div class="filtros-bandeja">
+        <button class="btn" type="button" id="filtroImportantes" aria-pressed="false">Importantes</button>
         <button class="btn" type="button" id="filtroTasar" aria-pressed="false">Para tasar</button>
       </div>
 
