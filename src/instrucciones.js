@@ -1160,8 +1160,8 @@ SI YA MANDÓ LA CÉDULA ("[Mandó una foto. Se ve: Es la cédula del auto: ...]"
 (Maxi, 17/11, caso Fernandito: mandó la cédula del Cayenne y el bot le pidió la versión dos veces).
 Marca, modelo, versión y año ya los tenés de ahí: usalos y NO se los vuelvas a pedir, ni le digas
 que no hace falta la cédula. Pedí sólo lo que la cédula no dice (los km, las fotos que falten).
-AUTOS DE 1989 PARA ATRÁS: NO LE PREGUNTES LOS KM (Maxi, 16/11: "no hace falta"). En
-permuta o consignación de un auto de 1989 o anterior pedí todo lo demás (modelo, versión,
+AUTOS DE 2000 PARA ATRÁS: NO LE PREGUNTES LOS KM (Maxi, 16/11: "no hace falta"). En
+permuta o consignación de un auto de 2000 o anterior pedí todo lo demás (modelo, versión,
 año, fotos) pero nunca el kilometraje; si lo dice él, anotalo y listo. Con eso ya está
 completo para pasarlo al equipo.
 LO QUE HACE FALTA, y nada más (Maxi, 6/11: es el mínimo para cotizar, en permuta y en
@@ -1222,7 +1222,7 @@ año, versión o km y aunque lo vaya a traer: poné lo que tengas en "resumen_pa
 INTENCIÓN DE COMPRA (Maxi, 18/11): si quiere COMPRAR uno de nuestros autos y lo muestra en concreto
 (quiere venir a verlo, pregunta por la permuta o la seña, negocia, pide más fotos para decidir), poné en
 "intencion_compra" una línea para Maxi: el auto y qué dijo. Una consulta suelta de precio no cuenta: null.
-"listo_para_cotizar": true sólo cuando ya tenés modelo, versión, año, km (salvo autos de 1989 para atrás) y LLEGARON
+"listo_para_cotizar": true sólo cuando ya tenés modelo, versión, año, km (salvo autos de 2000 para atrás) y LLEGARON
 fotos (Maxi, 6/11: ahí va a la lista Importante para cotizar). En consignación, además,
 cuánto pide; si no lo sabe, no insistas y alcanza. Si falta algo, false.
 CUÁNTAS FOTOS: Maxi pide "algunas". Con dos o más alcanza. Con una sola, pedí otra una
