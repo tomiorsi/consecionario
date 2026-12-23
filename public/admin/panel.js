@@ -947,9 +947,37 @@ const cuandoLargo = (s) => {
 };
 
 async function cargarChats() {
-  const { chats: lista } = await api('/api/admin/chats');
-  chats = lista;
+  const r = await api('/api/admin/chats');
+  chats = r.chats;
+  importantes = new Set(r.importantes ?? []);
+  importantesViejos = r.importantesViejos ?? [];
+  pintarEtiquetas(r.etiquetas);
   pintarChats();
+}
+
+/* IMPORTANTES: la lista la lleva el servidor. Los viejos vienen aparte porque la
+   bandeja trae sólo los últimos 200 chats. */
+let importantes = new Set();
+let importantesViejos = [];
+let soloImportantes = false;
+const losImportantes = () => chats.filter((c) => importantes.has(c.id)).concat(importantesViejos);
+
+$('#filtroImportantes').addEventListener('click', () => {
+  soloImportantes = !soloImportantes;
+  soloTasar = false;
+  pintarChats();
+});
+
+/* Si la pestaña que etiqueta en WhatsApp dejó de avisar, se dice acá. */
+function pintarEtiquetas(e) {
+  const caja = $('#etiquetasCortadas');
+  caja.classList.toggle('oculto', !e?.cortadas);
+  if (e?.cortadas) {
+    caja.textContent = 'Las etiquetas de WhatsApp están cortadas' +
+      (e.cuando ? ' desde el ' + new Date(e.cuando).toLocaleString('es-AR',
+        { day: '2-digit', month: '2-digit', ...RELOJ }) : '') +
+      '. La lista de Importantes de acá sigue completa.';
+  }
 }
 
 /* PARA TASAR: la marca la deja la IA en la nota, que empieza así. */
@@ -958,12 +986,15 @@ let soloTasar = false;
 
 $('#filtroTasar').addEventListener('click', () => {
   soloTasar = !soloTasar;
-  $('#filtroTasar').setAttribute('aria-pressed', String(soloTasar));
+  soloImportantes = false;
   pintarChats();
 });
 
 function pintarChats() {
-  const lista = soloTasar ? chats.filter(esParaTasar) : chats;
+  const lista = soloImportantes ? losImportantes() : soloTasar ? chats.filter(esParaTasar) : chats;
+  $('#filtroImportantes').setAttribute('aria-pressed', String(soloImportantes));
+  $('#filtroTasar').setAttribute('aria-pressed', String(soloTasar));
+  $('#filtroImportantes').textContent = 'Importantes (' + losImportantes().length + ')';
   $('#filtroTasar').textContent = 'Para tasar (' + chats.filter(esParaTasar).length + ')';
   $('#sinChats').classList.toggle('oculto', lista.length > 0);
 
