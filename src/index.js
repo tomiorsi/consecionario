@@ -6064,6 +6064,7 @@ async function anotarVisitasSinBot(env, disparos) {
 ${yaEsta ? `Ya tiene agendada una visita: ${yaEsta.visita}.` : 'No tiene visita agendada.'}
 Nuestros autos: ${autos.map((a) => `${a.marca} ${a.modelo} ${a.anio ?? ''}`).join('; ')}.
 Leé la charla y decí si el cliente dijo que viene al salón un día concreto ("voy a la tarde", "paso mañana", "me acerco el viernes", "el martes a las 11").
+"Mañana te paso" o "te paso las fotos mañana" NO es venir: es mandar algo. Si dice que no puede viajar hasta una fecha, null.
 "visita": la fecha en que viene, "AAAA-MM-DD HH:MM" si hay hora, o "AAAA-MM-DD" si no la hay. null si no dijo que viene un día concreto, si canceló, o si es la misma visita que ya tiene.
 Si sólo dice que capaz o que avisa ("si puedo el sábado te aviso") y ya tiene una visita firme, null: no se la cambia. Si no tiene ninguna, ponela igual.
 "firme": true sólo si quedó un día y una hora acordados.
