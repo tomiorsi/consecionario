@@ -66,6 +66,27 @@ export const PLANTILLAS = [
     ejemplo: [],
   },
   {
+    nombre: 'visita_manana',
+    categoria: 'UTILITY',
+    porque: 'Confirma la visita del día siguiente cuando la ventana de 24 h ya cerró. Sin modelo, la variable va "auto".',
+    texto: 'Mañana te esperamos con el {{1}} listo!',
+    ejemplo: ['BMW 320i'],
+  },
+  {
+    nombre: 'visita_lunes',
+    categoria: 'UTILITY',
+    porque: 'Lo mismo que visita_manana, para una visita del lunes confirmada el sábado.',
+    texto: 'El lunes te esperamos con el {{1}} listo!',
+    ejemplo: ['BMW 320i'],
+  },
+  {
+    nombre: 'visita_hora',
+    categoria: 'UTILITY',
+    porque: 'Pregunta a qué hora puede venir, cuando la visita todavía no tiene hora confirmada.',
+    texto: 'Sabés a qué hora podés venir?',
+    ejemplo: [],
+  },
+  {
     nombre: 'visita_no_vino',
     categoria: 'UTILITY',
     porque: 'No vino a la visita acordada.',
