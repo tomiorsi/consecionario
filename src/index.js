@@ -30,6 +30,7 @@ import * as RT from './retargeting.js';
 import { mismaPregunta } from './preguntas.js';
 import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
+import { pasosDeConfirmacion } from './confirmaciones.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4906,7 +4907,8 @@ async function avisarInstagramAMaxi(env, chat, motivo) {
    sigue en pie, confirmás día y hora, que los estamos esperando. Y a
    nosotros, la agenda al día. Clientes tibios, sin ser pesados: UN mensaje.
    - Al cliente: texto libre si la ventana de 24 h está abierta; si no,
-     la plantilla aprobada `visita_hola` (sin variables).
+     la plantilla aprobada del día con el modelo (`visita_manana` o `visita_lunes`), y la
+     hora con `visita_hora` (ver src/confirmaciones.js).
    - A Maxi: "Confirmaciones de mañana" a las 20, "Mañana" a las 21 y
      "Hoy en el salón" a las 7:30.
    - Si el cliente contesta, aviso a Maxi con lo que dijo: el chat ya
@@ -4924,10 +4926,14 @@ async function laVisitaSigueEnPie(env, chatId, v) {
     ).bind(chatId).all();
     const charla = results.reverse().map((m) => `[${m.creado}] ${m.direccion === 'entrante' ? 'CLIENTE'
       : m.autor === 'persona' ? 'EQUIPO' : 'BOT'}: ${String(m.texto ?? '').replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
+    /* SIN RAZONAMIENTO Y CON EFFORT BAJO (22/12): con 300 tokens y el razonamiento
+       prendido, la respuesta se cortaba antes del JSON; la lectura fallaba y el aviso
+       decía "no pude leer la charla". Las demás llamadas del bot ya lo tienen. */
     const r = await clienteIA(env, 'Visita en pie').messages.create({
       model: MODELO,
-      max_tokens: 300,
-      output_config: { format: { type: 'json_schema', schema: {
+      max_tokens: 800,
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: {
         type: 'object', additionalProperties: false,
         properties: { sigue: { type: 'boolean' }, motivo: { type: 'string' } },
         required: ['sigue', 'motivo'] } } },
@@ -4936,7 +4942,8 @@ async function laVisitaSigueEnPie(env, chatId, v) {
     const dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
     return { sigue: dato.sigue === true, motivo: String(dato.motivo ?? '').slice(0, 200) || 'no queda claro, confirmale vos.' };
   } catch (e) {
-    console.error('No pude leer la charla de la visita:', e?.message ?? e);
+    /* Sólo el tipo de error: el mensaje puede traer pedazos de la charla. */
+    console.error('No pude leer la charla de la visita:', e?.name ?? 'error');
     return { sigue: false, motivo: 'no pude leer la charla, confirmale vos.' };
   }
 }
@@ -4949,6 +4956,21 @@ function horaDicha(hhmm) {
   const min = !m ? '' : m === 30 ? ' y media' : m === 15 ? ' y cuarto' : `:${String(m).padStart(2, '0')}`;
   const parte = h < 12 ? 'de la mañana' : h === 12 ? 'del mediodía' : h < 20 ? 'de la tarde' : 'de la noche';
   return `${h12 === 1 ? 'a la' : 'a las'} ${h12}${min} ${parte}`;
+}
+
+/* Los nombres de las plantillas que Meta ya aprobó. Si Meta no responde, ninguna:
+   fuera de las 24 h no se manda nada que no esté aprobado. */
+async function plantillasAprobadas(env) {
+  try {
+    const r = await fetch(`${GRAPH}/${env.WHATSAPP_CUENTA_ID}/message_templates?fields=name,status&limit=200`,
+      { headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}` } });
+    if (!r.ok) return new Set();
+    const d = await r.json();
+    return new Set((d.data ?? []).filter((t) => t.status === 'APPROVED').map((t) => t.name));
+  } catch (e) {
+    console.error('No pude leer las plantillas de Meta:', e?.name ?? 'error');
+    return new Set();
+  }
 }
 
 async function confirmarVisitasDeManana(env) {
@@ -4964,6 +4986,7 @@ async function confirmarVisitasDeManana(env) {
   const fechas = Object.fromEntries(saltos.map((n) => [fechaEn(n), n === 1 ? 'mañana' : 'el lunes']));
   const aRecordar = agenda.filter((v) => fechas[v.visita.slice(0, 10)]);
   if (!aRecordar.length) return;
+  const aprobadas = await plantillasAprobadas(env);
   const lineas = [];
   for (const v of aRecordar) {
     const cuandoEs = fechas[v.visita.slice(0, 10)];
@@ -5011,14 +5034,18 @@ async function confirmarVisitasDeManana(env) {
          [modelo] listo!". Si no tiene la hora confirmada, un segundo mensaje, con la
          pausa normal entre partes, le pregunta a qué hora puede venir. Si contesta antes,
          la cola corta ese segundo mensaje (ver `Envios.alarm`). */
-      const Cuando = `${cuandoEs[0].toUpperCase()}${cuandoEs.slice(1)}`;
-      const libre = `${Cuando} te esperamos${v.auto ? ` con el ${v.auto} listo` : ''}!`;
-      const pasos = [c.canal === 'whatsapp'
-        ? { plantilla: 'visita_hola', valores: [], texto: libre, espera: 0 }
-        : { texto: libre, espera: 0 }];
-      /* LA HORA SE PREGUNTA SÓLO CON LA VENTANA ABIERTA: fuera de las 24 h Meta no deja
-         texto libre, y lo que sale es el saludo y nada más. */
-      if ((!hora || v.aConfirmar) && escribioHace23h) pasos.push({ texto: 'Sabés a qué hora podés venir?', espera: PAUSA_ENTRE_PARTES });
+      /* FUERA DE LAS 24 H TAMBIÉN (Maxi, 22/12): la plantilla aprobada con el modelo, y la
+         pregunta de la hora como plantilla. Antes salía sólo el saludo "Hola, cómo estás?
+         Todo bien?" y la confirmación se perdía. Ver src/confirmaciones.js. */
+      const pasos = pasosDeConfirmacion({ canal: c.canal, cuandoEs, auto: v.auto,
+        pideHora: !hora || v.aConfirmar, escribioHace23h, pausa: PAUSA_ENTRE_PARTES });
+      /* SI META TODAVÍA NO APROBÓ LA PLANTILLA, NO SE MANDA NADA Y SE AVISA. Con la ventana
+         abierta el texto libre no la necesita. */
+      const falta = !escribioHace23h && pasos.find((p) => p.plantilla && !aprobadas.has(p.plantilla));
+      if (falta) {
+        lineas.push(`${fichaDeVisita(v)}\nNo le mandé la confirmación: Meta todavía no aprobó la plantilla ${falta.plantilla}.`);
+        continue;
+      }
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
@@ -5029,11 +5056,11 @@ async function confirmarVisitasDeManana(env) {
       v.confirmacion = new Date().toISOString();
       enviada = true;
       enviadaAhora = true;
-      preguntoHora = (!hora || v.aConfirmar) && escribioHace23h;
+      preguntoHora = (!hora || v.aConfirmar) && (c.canal === 'whatsapp' || escribioHace23h);
     }
-    /* Fuera de las 24 h sólo sale el saludo: la confirmación no va sola. Se lo decimos a Maxi. */
+    /* Fuera de las 24 h sale la plantilla aprobada, con el modelo (y la hora, si falta). Se lo decimos a Maxi. */
     const fueraDeVentana = enviadaAhora && !escribioHace23h;
-    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (fueraDeVentana ? '\nHace más de 24 horas que no escribe: le mandé sólo el saludo. La confirmación no sale sola.' : preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
+    lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (fueraDeVentana ? (preguntoHora ? '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla, y la pregunta de la hora con otra.' : '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla.') : preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
   if (lineas.length) await anotarAviso(env, `*RECORDATORIOS DE VISITA*\n\n${lineas.join('\n\n')}`);
@@ -5993,9 +6020,11 @@ async function anotarVisitasSinBot(env, disparos) {
     const yaEsta = agenda.find((v) => v.chat === chat.id);
     const { results: autos = [] } = await env.DB.prepare(
       `SELECT marca, modelo, anio FROM autos WHERE estado = 'publicado'`).all();
+    /* Igual que "Visita en pie" (22/12): sin razonamiento y con effort bajo, para que la
+       respuesta llegue entera. Si no llegaba, se descartaba sin avisar. */
     const r = await clienteIA(env, 'Visita sin bot').messages.create({
-      model: MODELO, max_tokens: 300,
-      output_config: { format: { type: 'json_schema', schema: {
+      model: MODELO, max_tokens: 800, thinking: { type: 'disabled' },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: {
         type: 'object', additionalProperties: false,
         properties: {
           visita: { anyOf: [{ type: 'string' }, { type: 'null' }] },
@@ -6016,7 +6045,9 @@ CHARLA:
 ${charla}` }],
     });
     let dato;
-    try { dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { continue; }
+    /* Si la respuesta no se pudo leer, se avisa en el log (sin el texto: puede traer la charla). */
+    try { dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')); }
+    catch (e) { console.error('Visita sin bot: respuesta ilegible', r.stop_reason ?? '', e?.name ?? ''); continue; }
     const visita = String(dato?.visita ?? '');
     if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(visita) || visita.slice(0, 10) < diaDeBsAs()) continue;
     if (yaEsta && yaEsta.visita === visita) continue;
