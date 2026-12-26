@@ -21,6 +21,7 @@
    sube. Ver `achicar()` en el panel. */
 
 import { limpiarIA } from './filtro-ia.js';
+import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto } from './speeches.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { PLANTILLAS, comoLasPideMeta, textoDe, IDIOMA } from './plantillas.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -2791,6 +2792,14 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   const conPregunta = ultimaParte.match(/^([\s\S]*[.!])\s+([^.!?]+\?)\s*$/);
   if (!esComentario && conPregunta) partes.splice(partes.length - 1, 1, conPregunta[1], conPregunta[2]);
 
+  /* EL SPEECH DE MAXI SALE TAL CUAL (26/12): en el primer pedido de info no escribe la IA. */
+  const speech = esComentario ? null : speechFijo({
+    canal: chat.canal, mensajes: todosPrivados, autos: autos ?? [], reservadosIds, desdeNuevo,
+    origenAuto: origenSabido?.tipo === 'auto' ? origenSabido.auto : null,
+    linkDe: (a) => SITIO + enlaceDe(a),
+  });
+  if (speech) partes.splice(0, partes.length, ...speech.partes);
+
   return {
     partes,
     idioma: /^[a-z]{2}$/i.test(dato.idioma ?? '') ? dato.idioma.toLowerCase() : 'es',
@@ -2798,7 +2807,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     /* TRES MENSAJES COMO MUCHO, CONTANDO EL LINK (Maxi, 5/11). El primer
        contacto es el único que puede llevar uno más: es el saludo. */
     /* En Instagram y Messenger la frase y el link son dos mensajes. */
-    autoId: (sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2))) && !pideFotos ? null : auto?.id ?? null,
+    autoId: speech || ((sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2))) && !pideFotos) ? null : auto?.id ?? null,
     derivar: dato.pasar_a_persona ? String(dato.pasar_a_persona).slice(0, 200) : null,
     /* A un privado se le contesta siempre; a un comentario, si el bot
        decide que hay algo concreto que contestar. */
@@ -2813,9 +2822,9 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
        sólo si es una posible visita. La regla de abajo ya no fuerza el mapa a
        cualquiera: lo fuerza si hay visita en juego o si ya le dijimos Barracas y
        vuelve a pedir la dirección. */
-    ubicacion: dato.ubicacion === true || (!esComentario
+    ubicacion: !speech && (dato.ubicacion === true || (!esComentario
       && /(d[oó]nde (est[aá]n|est[aá]s|quedan|queda|son|sos|es|los encuentro)|ubicaci[oó]n|direcci[oó]n|c[oó]mo llego)/i.test(String(ultimo?.texto ?? ''))
-      && (Boolean(dato.visita) || todosPrivados.some((m) => m.direccion === 'saliente' && /Barracas, CABA/i.test(m.texto ?? '')))),
+      && (Boolean(dato.visita) || todosPrivados.some((m) => m.direccion === 'saliente' && /Barracas, CABA/i.test(m.texto ?? ''))))),
     /* Que siga por WhatsApp sin pasarlo a una persona: la Ranger, que se
        atiende sólo por ahí (ver AUTOS QUE NO ESTÁN EN EL SITIO). */
     irAWhatsapp: dato.ir_a_whatsapp === true,
@@ -3451,7 +3460,8 @@ async function mandarRespuesta(env, chat, {
     partes = partes.map((t) => t.replace(link ? esLaPregunta : esQueTePareci, '').trim()).filter(Boolean);
     if (!partes.length && !fijos.length) return { partes: 0 };
   }
-  const autoDelLink = autor === 'ia' && !link ? await autoParaLinkYPregunta(env, chat, partes[0] ?? '') : null;
+  const autoDelLink = autor === 'ia' && !link && !autosDeLosLinks(partes).length
+    ? await autoParaLinkYPregunta(env, chat, partes[0] ?? '') : null;
   if (autoDelLink) {
     const conPregunta = partes.findIndex((t) => esLaPregunta.test(t));
     if (conPregunta >= 0) {
@@ -3461,6 +3471,7 @@ async function mandarRespuesta(env, chat, {
   }
   /* El plan: qué sale y cuánto se espera ANTES de cada cosa. */
   const textos = armarTextos(partes, fijos);
+  await anotarConsulta(env, chat, autosDeLosLinks(textos));
   const pasos = textos.map((texto, n) => ({
     texto,
     espera: n === 0 ? 0
@@ -3520,8 +3531,7 @@ async function autoNombradoEnLaCharla(env, chatId, loQueVaASalir = '') {
     `SELECT id, marca, modelo, anio FROM autos WHERE estado = 'publicado'`
   ).all();
   const nombrados = (autos ?? []).filter((a) => {
-    const clave = String(a.modelo ?? '').split(/\s+/)[0].toLowerCase();
-    return clave.length >= 2 && new RegExp(`(^|[^a-z0-9])${clave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(charla);
+    return nombraAuto(charla, a);
   });
   return nombrados.length === 1 ? nombrados[0] : null;
 }
@@ -3548,11 +3558,25 @@ async function autoParaLinkYPregunta(env, chat, loQueVaASalir = '') {
   return await autoNombradoEnLaCharla(env, chat.id, loQueVaASalir);
 }
 
+/* POR QUÉ AUTO CONSULTÓ CADA UNO, para ponerlo en su lista de WhatsApp (ver etiquetasPendientes). */
+async function anotarConsulta(env, chat, autoIds) {
+  if (chat.canal !== 'whatsapp' || !autoIds.length) return;
+  try {
+    const todos = (await leerEstado(env, 'consulto_auto'))?.valor ?? {};
+    const antes = todos[chat.id] ?? [];
+    if (autoIds.every((id) => antes.includes(id))) return;
+    delete todos[chat.id];
+    todos[chat.id] = [...new Set([...antes, ...autoIds])];
+    await guardarEstado(env, 'consulto_auto', Object.fromEntries(Object.entries(todos).slice(-400)));
+  } catch (e) { console.error('No se pudo anotar la consulta:', e?.message ?? e); }
+}
+
 async function programarLinkYPregunta(env, chat, auto) {
   const hechos = (await leerEstado(env, 'link_y_pregunta'))?.valor ?? {};
   if (hechos[chat.id]) return;
   hechos[chat.id] = new Date().toISOString();
   await guardarEstado(env, 'link_y_pregunta', Object.fromEntries(Object.entries(hechos).slice(-500)));
+  await anotarConsulta(env, chat, [auto.id]);
   const pasos = [{ texto: SITIO + enlaceDe(auto), espera: ESPERA_LINK_Y_PREGUNTA }];
   const visto = (await env.DB.prepare(
     `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
@@ -4845,6 +4869,32 @@ async function etiquetasPendientes(env) {
     ).bind(...vencidos).all();
     for (const c of results ?? []) porId.set(c.id, c);
   }
+  /* LAS LISTAS POR TIPO DE AUTO (Maxi, 26/12: "tampoco segmentaste a nadie"). La primera vez se
+     siembra con los links de los últimos mensajes (recorrido por id, acotado). */
+  let consultas = (await leerEstado(env, 'consulto_auto'))?.valor ?? {};
+  if (!(await leerEstado(env, 'consulto_sembrado'))?.valor) {
+    const { results } = await env.DB.prepare(
+      `SELECT conversacion_id AS id, texto FROM mensajes
+        WHERE id > (SELECT COALESCE(MAX(id), 0) - 4000 FROM mensajes)
+          AND direccion = 'saliente' AND instr(COALESCE(texto, ''), '/auto/') > 0`
+    ).all();
+    for (const m of results ?? []) {
+      consultas[m.id] = [...new Set([...(consultas[m.id] ?? []), ...autosDeLosLinks([m.texto])])];
+    }
+    await guardarEstado(env, 'consulto_auto', Object.fromEntries(Object.entries(consultas).slice(-400)));
+    await guardarEstado(env, 'consulto_sembrado', true);
+  }
+  const deLista = Object.entries(consultas).map(([id, ids]) => [Number(id), [...new Set(ids.flatMap((a) => LISTAS_DEL_AUTO[a] ?? []))]])
+    .filter(([id, listas]) => listas.some((l) => !puestas.has(`${id}|${l}`)));
+  const faltan = deLista.map(([id]) => id).filter((id) => !porId.has(id)).slice(-80);
+  if (faltan.length) {
+    const { results } = await env.DB.prepare(
+      `SELECT id, externo_id, tipo FROM conversaciones
+        WHERE id IN (${faltan.map(() => '?').join(',')}) AND canal = 'whatsapp'`
+    ).bind(...faltan).all();
+    for (const c of results ?? []) porId.set(c.id, c);
+  }
+  for (const [id, listas] of deLista) if (porId.has(id)) for (const l of listas) quiero.push([id, l]);
   const vistos = new Set();
   const quitar = [...fueraDeImportante]
     .filter((id) => porId.has(id) && !fuera.has(id) && !puestas.has(`${id}|-${ETIQUETA_IMPORTANTE}`))
@@ -5937,12 +5987,10 @@ async function linkACallados(env) {
         ORDER BY creado DESC, id DESC LIMIT 4`
     ).bind(c.id).all();
     const charla = (dichos ?? []).map((m) => String(m.texto ?? '')).join(' ').toLowerCase();
-    /* La primera palabra del modelo ("320i", "GLA", "Hilux"), suelta. */
-    const nombrados = (autos ?? []).filter((a) => {
-      const clave = String(a.modelo ?? '').split(/\s+/)[0].toLowerCase();
-      return clave.length >= 2 && new RegExp(`(^|[^a-z0-9])${clave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(charla);
-    });
+    /* El mismo criterio para reconocer el auto que el resto (ver speeches.js). */
+    const nombrados = (autos ?? []).filter((a) => nombraAuto(charla, a));
     if (nombrados.length !== 1) continue;
+    await anotarConsulta(env, c, [nombrados[0].id]);
     hechos[c.id] = new Date().toISOString();
     await guardarEstado(env, 'link_a_callados', Object.fromEntries(Object.entries(hechos).slice(-500)));
     const visto = (await env.DB.prepare(
@@ -7663,7 +7711,9 @@ async function admin(peticion, env, ruta, metodo, ctx) {
   }
   if (ruta === '/api/admin/etiquetas/puestas' && metodo === 'POST') {
     const cuerpo = await peticion.json().catch(() => ({}));
-    const validas = new Set([ETIQUETA_IMPORTANTE, ETIQUETA_VISITA, ETIQUETA_CONSIGNACION]);
+    /* Las listas también se anotan como puestas: si no, se reenvían cada dos minutos. */
+    const validas = new Set([ETIQUETA_IMPORTANTE, ETIQUETA_VISITA, ETIQUETA_CONSIGNACION,
+      ...Object.values(LISTAS_DEL_AUTO).flat()]);
     const nuevas = (cuerpo.hechas ?? [])
       .filter((h) => Number.isInteger(Number(h?.id)) && validas.has(h?.etiqueta))
       .map((h) => `${Number(h.id)}|${h.accion === 'sacar' ? '-' : ''}${h.etiqueta}`);

@@ -1,0 +1,170 @@
+/* LOS SPEECHES DE MAXI, TAL CUAL LOS DICTÓ (26/12: "Desde ahora contestas como te programé para
+   siempre, o hasta que yo te cambie el speach").
+
+   Al que pide info de uno de estos autos por primera vez le sale este texto, fijo: no lo redacta la
+   IA, así no lo puede cambiar, resumir ni desordenar. Cada renglón es un mensaje aparte y el orden
+   es siempre datos → link → precio. `{link}` y `{precio}` salen del garage, para que nunca salga un
+   precio viejo. Un speech se cambia sólo cuando Maxi dicta el nuevo.
+
+   `alias` es cómo lo nombra el cliente (sin tildes y en minúsculas). `id` es el del garage. */
+export const SPEECHES = [
+  {
+    id: 24,
+    alias: /\ba ?5\b|\baudi\b(?! ?(a[1-46-9]|q\d|tt))/,
+    mensajes: [
+      'Hola, cómo estás? Te paso todo del Audi A5 Sportback 👌',
+      'Es 2012 con 74.000 km. Único dueño. 2.0 turbo, caja manual de 6 velocidades. Tiene todos los services. Está impecable de pintura. Y el interior está como un 0 kilómetro. Impecable. Podés conectar tu teléfono y todas tus aplicaciones a la pantalla. Es compatible con Apple y con Android.',
+      'Acá tenés todas las fotos y algo más de info.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 23,
+    alias: /\be ?250\b|\bclase e\b/,
+    mensajes: [
+      'Hola, cómo estás? Te paso todo del Mercedes-Benz E 250 Avantgarde 👌',
+      'Es 2014 con 180.000 km, en negro. Motor 2.0 turbo de 211 CV, automática de 7 marchas y tracción trasera. Importado de Alemania. Por dentro está impecable, no tiene un detalle. Cuero negro, como recién salido de fábrica, con techo solar y asientos delanteros eléctricos con memoria. Y por afuera, el dueño anterior siempre lo guardó bajo techo. Está impecable de pintura.',
+      'Acá tenés todas las fotos y algo más de info.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 22,
+    alias: /\blexus\b|\bis ?300 ?h?\b/,
+    mensajes: [
+      'Hola, cómo estás? Qué bueno que te interesó el Lexus IS 300h 2019.',
+      'Es un sedán híbrido con 98.000 km reales, todos los services oficiales y único dueño. La batería híbrida sigue en garantía oficial de Lexus. Combina un motor naftero 2.5 con uno eléctrico, 219 CV en total, caja automática con levas y tracción trasera. Tapizados de cuero color caramelo, de esos hay muy pocos.',
+      'Acá tenés las fotos y la ficha completa en Manna Selected.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 21,
+    alias: /\bm ?240 ?i?\b|\b240i\b|\b(el|del) 240\b/,
+    mensajes: [
+      'Hola, cómo estás? Qué bueno que te interesó el M240i.',
+      'Es de los últimos 240 con tracción trasera. Tiene el B58 de 3.0, 340 CV de fábrica pero este alcanza los 480 CV, caja automática de 8 marchas con levas, 60.000 km reales. Impecable por donde lo mires.',
+      'Acá tenés las fotos y la ficha completa en Manna Selected.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 17,
+    alias: /\b320 ?i\b|\b(el|del|bmw) 320\b/,
+    mensajes: [
+      'Hola, cómo estás? Qué bueno que te interesó el BMW 320i 2005.',
+      'Es de los últimos 320i con seis en línea. Tiene hecho todo lo que había que hacerle a un auto de ese kilometraje, con impecable estado de mantenimiento. El M54 de 2.2 tiene 170 CV y 210 Nm, con automática Steptronic de 5 marchas, tracción trasera y 208.000 km. Los detalles son en madera real, con techo solar y tapizado de cuero negro.',
+      'Acá tenés las fotos y la ficha completa en Manna Selected.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 16,
+    alias: /\b325 ?i\b|\b(el|del|bmw) 325\b/,
+    mensajes: [
+      'Hola, cómo estás? Te paso todo del BMW 325i👌',
+      'Es coupé, 2011 y tiene solamente 68.000 km. Motor de seis cilindros en línea de 2.5 y 218 CV, con caja automática y tracción trasera. Está en excelente estado y conserva su configuración original de fábrica, sin modificaciones.',
+      '{link}',
+      'Acá te comparto todas las fotos y algo más de info de nuestra web.',
+      'Está en {precio}.',
+    ],
+  },
+  {
+    id: 6,
+    alias: /\bmustang\b|\bmach ?-? ?e\b/,
+    mensajes: [
+      'Hola, cómo estás? Qué bueno que te interesó el Mustang Mach-E GT 2024.',
+      'El nombre Mustang, pero eléctrico. 480 CV, tracción integral con dos motores eléctricos y 0 a 100 en unos 3,4 segundos. Tiene solo 5.000 km y se carga en casa con un cargador de pared estándar.',
+      'Acá tenés las fotos y la ficha completa en Manna Selected.',
+      '{link}',
+      'Está en {precio}.',
+    ],
+  },
+];
+
+const plano = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/* El saludo que manda solo la app de WhatsApp Business no cuenta como respuesta nuestra. */
+const SALUDO_DE_LA_APP = /gracias por escribirnos/i;
+
+const PIDE_INFO = /\b(info|informacion|datos|detalles|precio|cuanto (sale|vale|cuesta|esta)|me interes\w*|interesad[oa]|consulto? por|consultar por|quiero saber|mas sobre)\b/;
+/* Si además pregunta otra cosa puntual, o habla de su auto o de plata, contesta la IA: el speech no
+   responde esa pregunta. */
+const OTRA_COSA = /permut|financ|cuota|cheque|credito|\btengo\b|\bentreg|consign|\bvend|\bvisit|pasar a ver|ir a ver|donde|ubicaci|direcci|\bkm\b|kilometr|service|consumo|color|duen|papel|patente|transferen|garanti|bateri|foto|video|llam|disponible|reserv|\bmi (auto|vehiculo|usado)\b/;
+const SOLO_SALUDO = /^[\s,.!?]*(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches)([\s,.!?]*(como estas|como va|que tal|buen dia|buenas tardes|buenas noches))*[\s,.!?]*$/;
+
+const conPuntos = (n) => String(n ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+/* El speech que corresponde, o null si tiene que contestar la IA. Sale sólo en el primer contacto
+   (o cuando vuelve por un anuncio nuevo de un auto del que nunca le pasamos el link). */
+export function speechFijo({
+  canal, mensajes = [], autos = [], reservadosIds = [], origenAuto = null, desdeNuevo = null, linkDe,
+}) {
+  if (!['whatsapp', 'instagram', 'messenger'].includes(canal)) return null;
+  const nuestros = mensajes.filter((m) => m.direccion === 'saliente' && !SALUDO_DE_LA_APP.test(m.texto ?? ''));
+  if (nuestros.length && !desdeNuevo) return null;
+
+  const ultimoNuestro = mensajes.map((m) => m.direccion === 'saliente' && !SALUDO_DE_LA_APP.test(m.texto ?? '')).lastIndexOf(true);
+  const rafaga = plano(mensajes.slice(ultimoNuestro + 1).filter((m) => m.direccion === 'entrante')
+    .map((m) => String(m.texto ?? '').replace(/\[[^\]]*\]|https?:\/\/\S+/g, '')).join(' ')).trim();
+  if (OTRA_COSA.test(rafaga)) return null;
+
+  const nombrados = SPEECHES.filter((s) => s.alias.test(rafaga));
+  if (nombrados.length > 1) return null;
+  /* Si nombra uno nuestro que no tiene speech (la Hilux, la GLA, la RAM), no vale el del anuncio. */
+  if (!nombrados.length && /hilux|\bgla\b|\bram\b|rebel|ranger/.test(rafaga)) return null;
+  const speech = nombrados[0] ?? SPEECHES.find((s) => s.id === origenAuto);
+  if (!speech) return null;
+
+  const nombraCorto = nombrados.length === 1 && rafaga.split(/\s+/).length <= 4;
+  if (!PIDE_INFO.test(rafaga) && !nombraCorto && !(origenAuto === speech.id && SOLO_SALUDO.test(rafaga))) return null;
+
+  const auto = autos.find((a) => a.id === speech.id);
+  if (!auto || reservadosIds.includes(auto.id) || !auto.precio) return null;
+  const link = linkDe(auto);
+  const camino = link.slice(link.indexOf('/auto/'));
+  if (mensajes.some((m) => m.direccion === 'saliente' && String(m.texto ?? '').includes(camino))) return null;
+
+  const precio = `${auto.moneda || 'USD'} ${conPuntos(auto.precio)}`;
+  return {
+    autoId: auto.id,
+    partes: speech.mensajes.map((t) => t.replace('{link}', link).replace('{precio}', precio)),
+  };
+}
+
+/* A QUÉ LISTA DE WHATSAPP VA QUIEN CONSULTA CADA AUTO (criterio aprobado por Maxi el 4/12). Los que
+   no tienen lista asignada (GLA, Hilux, RAM) no se segmentan hasta que Maxi diga cuál. */
+export const LISTAS_DEL_AUTO = {
+  16: ['Clásicos'],
+  17: ['Clásicos', 'Deportivos'],
+  23: ['Clásicos', 'Lujo'],
+  21: ['Deportivos'],
+  6: ['Evolution'],
+  22: ['Lujo'],
+  24: ['Alta Gama'],
+};
+
+/* Los autos cuyo link aparece en estos textos. */
+export function autosDeLosLinks(textos = []) {
+  const ids = textos.flatMap((t) => [...String(t ?? '').matchAll(/\/auto\/[a-z0-9-]*?-(\d+)(?![a-z0-9-])/g)])
+    .map((m) => Number(m[1]));
+  return [...new Set(ids)];
+}
+
+/* CÓMO SE RECONOCE UN AUTO NUESTRO NOMBRADO EN UN TEXTO. Antes se usaba sólo la primera palabra del
+   modelo y al Lexus ("IS 300h") y al E 250 ("E 250") no les salía nunca el link. */
+export function nombraAuto(texto, a) {
+  const p = String(a.modelo ?? '').toLowerCase().split(/\s+/);
+  const claves = [
+    p[0] && p[0].length >= 2 && p[0] !== 'is' ? p[0] : null,
+    p[0] && p[0].length <= 2 && p[1] ? `${p[0]} ${p[1]}` : null,
+    String(a.marca ?? '').toLowerCase() === 'lexus' ? 'lexus' : null,
+  ].filter(Boolean);
+  const t = String(texto ?? '').toLowerCase();
+  return claves.some((c) => new RegExp(`(^|[^a-z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(t));
+}
