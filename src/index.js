@@ -24,6 +24,7 @@ import { limpiarIA } from './filtro-ia.js';
 import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto } from './speeches.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { PLANTILLAS, comoLasPideMeta, textoDe, IDIOMA } from './plantillas.js';
+import { elegirAcercamientos, enHorario as enHorarioDeCharla } from './acercamientos.js';
 import { DurableObject } from 'cloudflare:workers';
 import { PANEL } from './admin.js';
 import { instruccionesDelBot } from './instrucciones.js';
@@ -5840,6 +5841,87 @@ async function hacerPosventa(env) {
   }
 }
 
+/* ACERCAMIENTO A LOS 48 HORAS (Maxi, 22/12: "la idea es no perder esas conversaciones,
+   que esos clientes no se enfríen... a las 48 horas le hacemos un acercamiento").
+   Una sola vez por charla importante que quedó sin respuesta. A quién: src/acercamientos.js.
+   Sale por la cola de la posventa, así que si la persona contesta antes o entra alguien
+   del equipo, no sale. Y sale sólo con la plantilla aprobada por Meta: mientras no esté
+   aprobada, no manda nada y no deja aviso. */
+const PLANTILLAS_ACERCAMIENTO = ['retomar_charla', 'retomar_charla_sn'];
+
+async function plantillasAprobadas(env, nombres) {
+  if (!env.WHATSAPP_CUENTA_ID || !env.WHATSAPP_TOKEN) return new Set();
+  try {
+    const r = await fetch(`${GRAPH}/${env.WHATSAPP_CUENTA_ID}/message_templates?fields=name,status&limit=100`, {
+      headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
+    });
+    const d = await r.json().catch(() => ({}));
+    return new Set((d?.data ?? [])
+      .filter((t) => t.status === 'APPROVED' && nombres.includes(t.name))
+      .map((t) => t.name));
+  } catch {
+    return new Set();
+  }
+}
+
+async function hacerAcercamientos(env) {
+  if (!(await configDelBot(env)).encendida) return;
+  if (whatsappEnCuarentena('whatsapp')) return;
+  const ahora = new Date();
+  if (!enHorarioDeCharla(ahora)) return;
+
+  /* Sólo las que quedaron entre 48 y 96 horas sin movimiento (índice conversaciones_recientes). */
+  const { results } = await env.DB.prepare(
+    `SELECT id, canal, externo_id, nombre, humano, nota, tipo FROM conversaciones
+      WHERE canal = 'whatsapp' AND perdido = 0 AND COALESCE(etapa, '') <> 'cerrado'
+        AND ultimo > datetime('now','-96 hours') AND ultimo <= datetime('now','-48 hours')
+      ORDER BY ultimo DESC LIMIT 150`
+  ).all();
+  if (!results?.length) return;
+
+  const importantes = new Set((await leerEstado(env, 'importantes'))?.valor ?? []);
+  const agenda = (await leerEstado(env, 'agenda'))?.valor ?? [];
+  const conVisita = new Set(agenda
+    .filter((v) => v.visita && aMs(v.visita) > Date.now() - 12 * HORAS)
+    .map((v) => v.chat));
+  const hechos = (await leerEstado(env, 'acercamientos'))?.valor ?? {};
+  for (const [id, cuando] of Object.entries(hechos)) {
+    if (Date.parse(cuando) < Date.now() - 30 * 24 * HORAS) delete hechos[id];
+  }
+
+  const charlas = [];
+  for (const c of results) {
+    /* Importante: está en Importantes, o es una permuta o consignación (para tasar),
+       aunque todavía no haya mandado fotos. */
+    const importante = importantes.has(c.id) || c.tipo === 'permuta' || c.tipo === 'vendedor'
+      || String(c.nota ?? '').startsWith(PARA_TASAR);
+    if (!importante) continue;
+    const { results: msgs } = await env.DB.prepare(
+      `SELECT direccion, tipo, texto, creado FROM mensajes WHERE conversacion_id = ?
+        ORDER BY creado DESC, id DESC LIMIT 12`
+    ).bind(c.id).all();
+    charlas.push({ ...c, importante, perdido: 0, tieneVisitaFutura: conVisita.has(c.id), mensajes: msgs ?? [] });
+  }
+
+  const elegidos = elegirAcercamientos({ ahora, conversaciones: charlas, ya: Object.keys(hechos).map(Number) });
+  if (!elegidos.length) return;
+  const aprobadas = await plantillasAprobadas(env, PLANTILLAS_ACERCAMIENTO);
+  for (const e of elegidos) {
+    if (!aprobadas.has(e.plantilla)) continue;
+    /* El último mensaje de la persona al momento de encolar: si escribe después, no sale. */
+    const visto = (await env.DB.prepare(
+      `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
+    ).bind(e.id).first())?.n ?? 0;
+    /* Se marca antes de encolar, como la posventa: no se repite aunque la vuelta se corte. */
+    hechos[e.id] = ahora.toISOString();
+    await guardarEstado(env, 'acercamientos', hechos);
+    await env.ENVIOS.get(env.ENVIOS.idFromName(`acercamiento-${e.id}`)).encolar(
+      { id: e.id, canal: e.canal, externo_id: e.externo_id },
+      [{ plantilla: e.plantilla, valores: e.valores, texto: textoDe(e.plantilla, e.valores), espera: 0 }],
+      'ia', visto, e.humano ? 1 : 0);
+  }
+}
+
 /* SI SE QUEDÓ CALLADO DESPUÉS DEL LINK, UNA PREGUNTA PARA AGENDAR (Maxi,
    10/11: "si no contesta, tratemos de sacarle un día... sin ser pesado".
    El texto lo eligió él).
@@ -7209,6 +7291,8 @@ export default {
 
     try { await hacerPosventa(env); }
     catch (e) { console.error('No se pudo hacer la posventa:', e?.message ?? e); }
+    try { await hacerAcercamientos(env); }
+    catch (e) { console.error('No se pudieron mandar los acercamientos:', e?.message ?? e); }
     try { await pedirDiaACallados(env); }
     catch (e) { console.error('No se pudo pedir el día:', e?.message ?? e); }
     try { await linkACallados(env); }
