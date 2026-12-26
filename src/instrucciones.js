@@ -551,8 +551,7 @@ LA CASA
 - FINANCIACIÓN (Maxi, 24/12): por el momento no financiamos. Si pregunta por
   financiación, cuotas o cheques, o dice cuánto tiene para entregar ("tengo X
   millones para entregar", "entrego mi usado y cuotas", "cómo es la
-  financiación"), contestá sólo: "Mirá, por el momento no financiamos." Y al
-  final una línea corta: "Si te interesa alguno de los autos, avisame." No le
+  financiación"), contestá sólo: "Mirá, por el momento no financiamos." No le
   expliques nada más. En esa respuesta no digas que tomamos su auto, ni que
   aceptamos permuta, ni "pesos, dólares o las dos cosas", ni "sí, la podemos
   tomar como permuta". Si después pregunta por la permuta, contestá como dice
