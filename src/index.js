@@ -1198,6 +1198,26 @@ async function fbComoPagina(env, camino, opciones = {}) {
   return r.dato;
 }
 
+/* UN PRIVADO DE MESSENGER A UNA PERSONA, CON EL TOKEN QUE META ACEPTA.
+
+   Con el token de la página que sale del usuario del sistema, Meta sólo
+   deja escribirle a quien tiene un rol en la app mientras `pages_messaging`
+   no esté aprobado. Con el token de la página generado por una persona
+   administradora (app de Meta → Messenger → Configuración de la API →
+   Generar token) deja pasar: así andan Nyna y Manna Motors (26/12/2026).
+
+   Ese token va en el secreto `META_MESSENGER_TOKEN`. Si no está cargado, o
+   Meta lo da por vencido, se manda como siempre, con `fbComoPagina`. */
+async function fbPrivado(env, camino, opciones = {}) {
+  if (env.META_MESSENGER_TOKEN) {
+    const r = await fbPedir(env.META_MESSENGER_TOKEN, 'META_MESSENGER_TOKEN', camino, opciones);
+    if (r.ok) return r.dato;
+    if (!LLAVE_VENCIDA.includes(r.dato?.error?.code)) throw new Error(r.dato?.error?.message || `Facebook contestó ${r.estado}`);
+    console.error('META_MESSENGER_TOKEN no sirvió:', r.dato?.error?.message);
+  }
+  return fbComoPagina(env, camino, opciones);
+}
+
 /* LA PÁGINA, SIEMPRE POR SU NÚMERO Y NUNCA COMO "/me".
 
    `META_PAGE_TOKEN` no es un token de la página: es de un usuario del
@@ -3042,13 +3062,13 @@ async function mandarUno(env, chat, texto, { comentarioId = null } = {}) {
       : { recipient: { id: chat.externo_id }, messaging_type: 'RESPONSE', message: comoMensajeDeMeta(texto) });
     let r;
     try {
-      r = await fbComoPagina(env, `/${LA_PAGINA(env)}/messages`, { method: 'POST', body: cuerpoFb(false) });
+      r = await (comentarioId ? fbComoPagina : fbPrivado)(env, `/${LA_PAGINA(env)}/messages`, { method: 'POST', body: cuerpoFb(false) });
     } catch (e) {
       /* PASADAS LAS 24 H, UNA PERSONA DEL EQUIPO PUEDE ESCRIBIR HASTA 7 DÍAS (etiqueta
          HUMAN_AGENT de Meta). Sólo para lo que manda el equipo desde el panel (Maxi, 19/11:
          la confirmación de la visita de Richard no salía). */
       if (!chat.etiquetaHumana || comentarioId || !/allowed window/i.test(String(e?.message))) throw e;
-      r = await fbComoPagina(env, `/${LA_PAGINA(env)}/messages`, { method: 'POST', body: cuerpoFb(true) });
+      r = await fbPrivado(env, `/${LA_PAGINA(env)}/messages`, { method: 'POST', body: cuerpoFb(true) });
     }
     if (comentarioId) {
       await emparejarConElPrivado(env, chat, r?.recipient_id)
