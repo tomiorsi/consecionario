@@ -1,0 +1,56 @@
+/* Los speeches fijos de Maxi (26/12): cuándo salen y que ningún filtro los cambie. */
+import assert from 'node:assert/strict';
+import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO } from '../src/speeches.js';
+import { limpiarIA } from '../src/filtro-ia.js';
+
+const SITIO = 'https://www.mannaselected.com.ar';
+const autos = [
+  [24, 'Audi', 'A5 Sportback 2.0T', 2012, 17500], [23, 'Mercedes Benz', 'E 250 Avantgarde', 2014, 21500],
+  [22, 'Lexus', 'IS 300h', 2019, 32000], [21, 'BMW', 'M240i Coupé', 2018, 50000], [17, 'BMW', '320i', 2005, 16500],
+  [16, 'BMW', '325i Coupé', 2011, 25900], [6, 'Ford', 'Mustang Mach E', 2024, 64900],
+].map(([id, marca, modelo, anio, precio]) => ({ id, marca, modelo, anio, precio, moneda: 'USD' }));
+const linkDe = (a) => `${SITIO}/auto/auto-${a.id}`;
+const saludo = { direccion: 'saliente', texto: 'Hola! Gracias por escribirnos a Manna Selected.' };
+const dice = (texto) => ({ direccion: 'entrante', texto });
+const pedir = (mensajes, extra = {}) => speechFijo({ canal: 'whatsapp', mensajes, autos, linkDe, ...extra });
+
+const casos = [['Quiero info del 320i', 17], ['Quiero info del Lexus', 22], ['info del 325 i', 16], ['Precio del M240i?', 21],
+  ['Hola, me interesa el A5', 24], ['quiero info del E250', 23], ['Info del Mustang', 6], ['320i', 17]];
+for (const [texto, id] of casos) assert.equal(pedir([saludo, dice(texto)])?.autoId, id, texto);
+
+const s = pedir([saludo, dice('Quiero info del 320i')]);
+assert.equal(s.partes.length, 5);
+assert.equal(s.partes[3], `${SITIO}/auto/auto-17`, 'el link va antes del precio');
+assert.equal(s.partes[4], 'Está en USD 16.500.');
+/* Desde el anuncio, con un saludo o el texto del botón. */
+assert.equal(pedir([dice('Hola')], { origenAuto: 22 })?.autoId, 22);
+assert.equal(pedir([dice('Info del modelo')], { origenAuto: 6 })?.autoId, 6);
+
+/* No sale: pregunta puntual, financiación, su auto, ya contestado, otro auto, reservado, comentario. */
+for (const t of ['Cuántos km tiene el 320i?', 'Info del 320i, financian?', 'Me interesa el Lexus, tengo un Golf',
+  'Info de la Hilux', 'Quiero info del BMW', 'Info del 320i y del 325i', 'Gracias']) {
+  assert.equal(pedir([saludo, dice(t)], { origenAuto: null }), null, t);
+}
+assert.equal(pedir([dice('Info de la Hilux')], { origenAuto: 17 }), null, 'nombra otro que el del anuncio');
+assert.equal(pedir([dice('info 320i'), { direccion: 'saliente', texto: 'Hola!' }, dice('precio?')]), null, 'no es el primer contacto');
+assert.equal(pedir([dice('info 320i')], { reservadosIds: [17] }), null, 'reservado');
+assert.equal(pedir([dice('info 320i')], { canal: 'comentario' }), null);
+assert.equal(pedir([{ direccion: 'saliente', texto: `${SITIO}/auto/auto-17` }, dice('info 320i')], { desdeNuevo: 1 }), null, 'ya tiene el link');
+
+/* Ningún filtro del envío puede cambiar una palabra. */
+const PIDE_FOTOS = /ten[eé]s (alguna[s]? )?fotos|mand[aá](me|nos)? (unas |las |algunas )?fotos|pas[aá](me|nos) (unas |las |algunas )?fotos|necesit\w+ (unas |las |algunas )?fotos|las que tengas/i;
+for (const { id } of SPEECHES) {
+  const texto = { 24: 'A5', 23: 'E250', 22: 'Lexus', 21: 'M240i', 17: '320i', 16: '325i', 6: 'Mustang' }[id];
+  for (const p of pedir([dice(`info ${texto}`)]).partes) {
+    assert.equal(limpiarIA(p), p, `el filtro cambia: ${p}`);
+    assert.ok(!/[¿¡]|: |\{/.test(p), p);
+    assert.ok(!PIDE_FOTOS.test(p), p);
+  }
+  assert.ok(LISTAS_DEL_AUTO[id]?.length, `sin lista: ${id}`);
+}
+
+assert.deepEqual(autosDeLosLinks([`${SITIO}/auto/bmw-320i-2005-17`, 'nada']), [17]);
+assert.ok(nombraAuto('Qué bueno que te interesó el Lexus.', autos[2]));
+assert.ok(nombraAuto('El Mercedes-Benz E 250 Avantgarde', autos[1]));
+assert.ok(!nombraAuto('Está en excelente estado', autos[2]));
+console.log('speeches OK');
