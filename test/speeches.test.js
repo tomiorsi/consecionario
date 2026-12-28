@@ -1,6 +1,6 @@
 /* Los speeches fijos de Maxi (26/12): cuándo salen y que ningún filtro los cambie. */
 import assert from 'node:assert/strict';
-import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO, textosDeTransferencia, TRANSFERENCIA_APARTE, ponerTransferencia } from '../src/speeches.js';
+import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO, textosDeTransferencia, TRANSFERENCIA_APARTE, TRANSFERENCIA_PAGO, ponerTransferencia } from '../src/speeches.js';
 import { limpiarIA } from '../src/filtro-ia.js';
 
 const SITIO = 'https://www.mannaselected.com.ar';
@@ -67,4 +67,9 @@ assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_APARTE]'], null), [TRANSFER
 assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA]'], null), ['Qué auto estás buscando?']);
 /* Preguntar por la transferencia no dispara el speech de presentación. */
 assert.equal(pedir([saludo, dice('Cuánto sale la transferencia del 320i?')]), null);
+/* Cómo se paga la transferencia: la frase de Maxi, y la pregunta por tarjeta no dispara el speech. */
+assert.equal(limpiarIA(TRANSFERENCIA_PAGO), TRANSFERENCIA_PAGO);
+assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_PAGO]'], null), [TRANSFERENCIA_PAGO]);
+assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_APARTE]'], null), [TRANSFERENCIA_APARTE]);
+assert.equal(pedir([saludo, dice('Info del 320i, aceptan tarjeta?')]), null);
 console.log('speeches OK');

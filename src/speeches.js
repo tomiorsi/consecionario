@@ -95,7 +95,7 @@ const SALUDO_DE_LA_APP = /gracias por escribirnos/i;
 const PIDE_INFO = /\b(info|informacion|datos|detalles|precio|cuanto (sale|vale|cuesta|esta)|me interes\w*|interesad[oa]|consulto? por|consultar por|quiero saber|mas sobre)\b/;
 /* Si además pregunta otra cosa puntual, o habla de su auto o de plata, contesta la IA: el speech no
    responde esa pregunta. */
-const OTRA_COSA = /permut|financ|cuota|cheque|credito|\btengo\b|\bentreg|consign|\bvend|\bvisit|pasar a ver|ir a ver|donde|ubicaci|direcci|\bkm\b|kilometr|service|consumo|color|duen|papel|patente|transferen|garanti|bateri|foto|video|llam|disponible|reserv|\bmi (auto|vehiculo|usado)\b/;
+const OTRA_COSA = /permut|financ|cuota|cheque|credito|tarjeta|efectivo|\btengo\b|\bentreg|consign|\bvend|\bvisit|pasar a ver|ir a ver|donde|ubicaci|direcci|\bkm\b|kilometr|service|consumo|color|duen|papel|patente|transferen|garanti|bateri|foto|video|llam|disponible|reserv|\bmi (auto|vehiculo|usado)\b/;
 const SOLO_SALUDO = /^[\s,.!?]*(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches)([\s,.!?]*(como estas|como va|que tal|buen dia|buenas tardes|buenas noches))*[\s,.!?]*$/;
 
 const conPuntos = (n) => String(n ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -173,7 +173,7 @@ export function nombraAuto(texto, a) {
    del 8% sobre el precio del auto y cómo es el retiro, sin nada de posnet. La otra opción sólo
    si se queja. La IA pone el código y los textos salen de acá: no cambia una palabra ni le erra
    a la cuenta. */
-const MARCA_DE_TRANSFERENCIA = /\[\s*TRANSFERENCIA(_APARTE)?\s*\]/i;
+const MARCA_DE_TRANSFERENCIA = /\[\s*TRANSFERENCIA(_APARTE|_PAGO)?\s*\]/i;
 
 export function textosDeTransferencia(auto) {
   const moneda = auto.moneda || 'USD';
@@ -190,6 +190,9 @@ export function textosDeTransferencia(auto) {
 export const TRANSFERENCIA_APARTE = 'Si preferís, hay otra opción. El día que dejás pago el auto retirás la carpeta, '
   + 'hacés la transferencia a tu nombre y después venís a retirar el auto.';
 
+/* Sólo si pregunta cómo se paga la transferencia (Maxi, 28/12). El auto es otra cosa. */
+export const TRANSFERENCIA_PAGO = 'La transferencia se paga en el registro, en efectivo o con tarjeta de crédito o débito.';
+
 /* Cambia el código por los textos. Devuelve null si no hay código. */
 export function ponerTransferencia(partes, auto) {
   if (!partes.some((t) => MARCA_DE_TRANSFERENCIA.test(t))) return null;
@@ -197,6 +200,7 @@ export function ponerTransferencia(partes, auto) {
   for (const t of partes) {
     const marca = t.match(MARCA_DE_TRANSFERENCIA);
     if (!marca) salida.push(t);
+    else if (/pago/i.test(marca[1] ?? '')) salida.push(TRANSFERENCIA_PAGO);
     else if (marca[1]) salida.push(TRANSFERENCIA_APARTE);
     else if (auto?.precio) salida.push(...textosDeTransferencia(auto));
     else salida.push('Qué auto estás buscando?');
