@@ -8380,6 +8380,24 @@ async function admin(peticion, env, ruta, metodo, ctx) {
 
      Se abre desde el panel, ya con la sesion puesta:
        /api/admin/whatsapp/diagnostico?a=5491133762494  */
+  /* LA PRUEBA DEL AVISO (Maxi, 28/12: "mandame una prueba al 2494"). Sale sólo a su
+     número, con datos inventados; si la contesta deslizando, la respuesta le vuelve a él. */
+  if (ruta === '/api/admin/whatsapp/prueba-consulta' && metodo === 'POST') {
+    const jefe = await chatDelJefe(env);
+    if (!jefe) return error('Falta SUPERVISOR_WHATSAPP', 400);
+    const partes = ['Carlos (PRUEBA)', '+5491100000000',
+      'Es una prueba, no es un cliente. Cuándo le cambiaron los amortiguadores?', 'BMW 325i Coupé 2011'];
+    let id;
+    try { id = await mandarPlantilla(env, jefe, PLANTILLA_CONSULTA, partes); }
+    catch (e) { return error(String(e?.message ?? e).slice(0, 300), 502); }
+    await guardarSaliente(env, jefe.id, textoDe(PLANTILLA_CONSULTA, partes), 'ia', id);
+    const consultas = (await leerEstado(env, 'consultas'))?.valor ?? [];
+    const n = consultas.reduce((m, c) => Math.max(m, c.n ?? 0), 0) + 1;
+    await guardarEstado(env, 'consultas',
+      [...consultas, { n, chat: jefe.id, pregunta: partes[2], aviso: id, cuando: new Date().toISOString() }].slice(-30));
+    return json({ enviado: Boolean(id), chat: jefe.id });
+  }
+
   if (ruta === '/api/admin/whatsapp/diagnostico' && metodo === 'GET') {
     const a = (new URL(peticion.url).searchParams.get('a') || '').replace(/\D/g, '');
     if (!a) return error('Falta ?a= con el numero a probar', 400);
