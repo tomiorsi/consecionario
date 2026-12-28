@@ -1,7 +1,7 @@
 /* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
    Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
    `node test/aviso-visita.test.js`. Los datos son inventados. */
-import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia } from '../src/aviso-visita.js';
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso } from '../src/aviso-visita.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let fallas = 0, total = 0;
@@ -33,6 +33,18 @@ igual(conDiferencia('entrega su auto', 6000, ['son 6 mil arriba']),
 igual(conDiferencia('entrega su auto', 9000, [nuestro]), 'entrega su auto', 'número que no dijimos');
 igual(conDiferencia('entrega su auto', 850, [nuestro]), 'entrega su auto', 'no vale un pedazo de otro número');
 igual(conDiferencia('paga de contado.', null, []), 'paga de contado', 'sin diferencia');
+
+/* Lo que falta hacer va al final del detalle y entra aunque el resumen sea largo. */
+igual(conNota('paga de contado.', 'Ya le mandé la confirmación'), 'paga de contado. Ya le mandé la confirmación', 'con nota');
+igual(conNota('', null), '', 'sin nada');
+ok(conNota('x'.repeat(900), 'escribile vos').endsWith('. escribile vos'), 'la nota no se corta');
+
+/* A confirmar no puede decir "confirmó que viene". */
+igual(intentosDelAviso(partes).map((i) => i.plantilla), [PLANTILLA_AVISO, 'visita_agendada'], 'firme, con respaldo');
+const neutra = intentosDelAviso(partes, true);
+igual(neutra.map((i) => i.plantilla), ['visita_agendada'], 'a confirmar, una sola');
+const dicho = textoDe(neutra[0].plantilla, neutra[0].valores);
+ok(dicho.includes('sin confirmar') && !dicho.includes('confirmó que viene'), 'no afirma que confirmó');
 
 const p = PLANTILLAS.find((x) => x.nombre === PLANTILLA_AVISO);
 ok(p && p.categoria === 'UTILITY' && p.ejemplo.length === 5, 'plantilla con sus cinco ejemplos');

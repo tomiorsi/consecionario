@@ -34,7 +34,7 @@ import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
-import { PLANTILLA_AVISO, partesDelAviso, conDiferencia } from './aviso-visita.js';
+import { partesDelAviso, conDiferencia, conNota, intentosDelAviso } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4715,7 +4715,7 @@ function clavesDeVisita(lista) {
     .map((t) => String(t ?? '').trim().slice(0, 120)).filter(Boolean).slice(0, 3);
 }
 
-async function agendarVisita(env, chat, { visita, auto = null, condiciones = null, motivo = null, aConfirmar = false, avisar = true, claves = [], nombre = null }) {
+async function agendarVisita(env, chat, { visita, auto = null, condiciones = null, motivo = null, aConfirmar = false, avisar = true, claves = [], nombre = null, sinContestar = false }) {
   const agenda = (await leerEstado(env, 'agenda'))?.valor ?? [];
   /* LA MISMA VISITA NO SE AVISA DOS VECES (2/11: llegaron cuatro avisos
      iguales de un mismo cliente, uno por cada mensaje de la charla). Se
@@ -4748,35 +4748,33 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
      Manna Selected"). Sale cuando la visita queda firme o cuando dice que viene
      hoy. Cambia el "por WhatsApp no" del 24/11 sólo para las visitas. */
   if (!aConfirmar || visita.slice(0, 10) === diaDeBsAs()) {
-    await avisarVisitaPorWhatsapp(env, chat, nueva, nombre).catch((e) => anotarAviso(env,
+    await avisarVisitaPorWhatsapp(env, chat, nueva,
+      { nombre, nota: sinContestar ? 'El bot no le contestó, escribile vos' : null }).catch((e) => anotarAviso(env,
       `No pude mandarte por WhatsApp el aviso de la visita: ${String(e?.message ?? e).slice(0, 150)}`));
   }
 }
 
-async function avisarVisitaPorWhatsapp(env, chat, v, nombre = null) {
+async function avisarVisitaPorWhatsapp(env, chat, v, { nombre = null, nota = null, neutra = false } = {}) {
   const jefe = await chatDelJefe(env);
   if (!jefe || chat.id === jefe.id || chat.id === COLO_CHAT) return;
   const { results = [] } = await env.DB.prepare(
     `SELECT direccion, texto, creado FROM mensajes WHERE conversacion_id = ? AND clase = 'mensaje'
         AND creado > datetime('now','-14 days') ORDER BY id DESC LIMIT 30`
   ).bind(chat.id).all();
-  const detalle = await resumenParaElSalon(env, results.reverse())
+  const resumen = await resumenParaElSalon(env, results.reverse())
     .catch((e) => { console.error('Aviso de visita, resumen:', e?.name ?? ''); return null; })
     || [v.condiciones, ...(v.claves ?? [])].filter(Boolean).join(', ');
-  const partes = partesDelAviso({ chat, nombre, visita: v.visita, hoy: diaDeBsAs(), auto: v.auto, detalle });
-  let id, texto;
-  try {
-    id = await mandarPlantilla(env, jefe, PLANTILLA_AVISO, partes);
-    texto = textoDe(PLANTILLA_AVISO, partes);
-  } catch (e) {
-    /* Mientras Meta no apruebe la nueva, sale con la que ya está aprobada. */
-    console.error('Aviso de visita, plantilla nueva:', e?.message ?? e);
-    const [quien, contacto, cuando, auto, resumen] = partes;
-    const otra = [cuando, `${quien} (${contacto})`, auto, resumen];
-    id = await mandarPlantilla(env, jefe, 'visita_agendada', otra);
-    texto = textoDe('visita_agendada', otra);
+  const partes = partesDelAviso({ chat, nombre, visita: v.visita, hoy: diaDeBsAs(), auto: v.auto,
+    detalle: conNota(resumen, nota) });
+  let fallo = null;
+  for (const { plantilla, valores } of intentosDelAviso(partes, neutra)) {
+    let id;
+    try { id = await mandarPlantilla(env, jefe, plantilla, valores); }
+    catch (e) { fallo = e; console.error('Aviso de visita,', plantilla, e?.message ?? e); continue; }
+    await guardarSaliente(env, jefe.id, textoDe(plantilla, valores), 'ia', id);
+    return;
   }
-  await guardarSaliente(env, jefe.id, texto, 'ia', id);
+  throw fallo;
 }
 
 /* Cómo viene el cliente, en una línea, para el que lo atiende en el salón. */
@@ -5243,6 +5241,10 @@ async function confirmarVisitasDeManana(env) {
   if (!aRecordar.length) return;
   const aprobadas = await plantillasAprobadas(env);
   const lineas = [];
+  /* Y A MAXI, LO QUE VA A PASAR (Maxi, 28/12: "el día anterior le mandás al cliente
+     la confirmación y me mandás a mí el mensaje de lo que va a pasar mañana"). Va
+     cada visita de la agenda, aunque al cliente no le haya salido nada. */
+  const paraElEquipo = [];
   for (const v of aRecordar) {
     const cuandoEs = fechas[v.visita.slice(0, 10)];
     const c = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?')
@@ -5252,6 +5254,7 @@ async function confirmarVisitasDeManana(env) {
        quedaron de antes y por ahí se olvidaron. */
     if (v.confirmadaEl && diaDeBsAs(v.confirmadaEl) === diaDeBsAs()) {
       lineas.push(`${fichaDeVisita(v)}\nConfirmó hoy: no le mandé el recordatorio.`);
+      paraElEquipo.push({ c, v, nota: 'Confirmó hoy', neutra: false });
       continue;
     }
     /* A TODOS LOS QUE VIENEN, AUNQUE LOS HAYA ATENDIDO EL EQUIPO (Maxi, 14/12:
@@ -5266,6 +5269,7 @@ async function confirmarVisitasDeManana(env) {
       const enPie = await laVisitaSigueEnPie(env, c.id, v);
       if (!enPie.sigue) {
         lineas.push(`${fichaDeVisita(v)}\nNo le mandé la confirmación: ${enPie.motivo}`);
+        paraElEquipo.push({ c, v, nota: `No le mandé la confirmación: ${enPie.motivo}`, neutra: true });
         continue;
       }
     }
@@ -5299,6 +5303,8 @@ async function confirmarVisitasDeManana(env) {
       const falta = !escribioHace23h && pasos.find((p) => p.plantilla && !aprobadas.has(p.plantilla));
       if (falta) {
         lineas.push(`${fichaDeVisita(v)}\nNo le mandé la confirmación: Meta todavía no aprobó la plantilla ${falta.plantilla}.`);
+        paraElEquipo.push({ c, v, neutra: Boolean(v.aConfirmar),
+          nota: 'No le salió la confirmación porque Meta no aprobó el texto, escribile vos' });
         continue;
       }
       const visto = (await env.DB.prepare(
@@ -5315,10 +5321,16 @@ async function confirmarVisitasDeManana(env) {
     }
     /* Fuera de las 24 h sale la plantilla aprobada, con el modelo (y la hora, si falta). Se lo decimos a Maxi. */
     const fueraDeVentana = enviadaAhora && !escribioHace23h;
+    paraElEquipo.push({ c, v, neutra: Boolean(v.aConfirmar),
+      nota: enviada ? 'Ya le mandé la confirmación' : 'No le mandé la confirmación, confirmale vos' });
     lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (fueraDeVentana ? (preguntoHora ? '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla, y la pregunta de la hora con otra.' : '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla.') : preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
   if (lineas.length) await anotarAviso(env, `*RECORDATORIOS DE VISITA*\n\n${lineas.join('\n\n')}`);
+  for (const { c, v, nota, neutra } of paraElEquipo) {
+    await avisarVisitaPorWhatsapp(env, c, v, { nota, neutra }).catch((e) => anotarAviso(env,
+      `No pude mandarte por WhatsApp la visita del ${v.visita.slice(0, 10)}: ${String(e?.message ?? e).slice(0, 150)}`));
+  }
 }
 
 /* RECORDATORIOS PARA MAXI (31/10): "el martes escribile a Federico".
@@ -6541,7 +6553,7 @@ async function atenderSolo(env, disparos) {
       if (r.visita && !yaAnotada) {
         await agendarVisita(env, chat, {
           visita: r.visita, auto: r.visitaAuto, nombre: r.visitaNombre, condiciones: r.visitaCondiciones, motivo: r.derivar,
-          aConfirmar: r.visitaAConfirmar, claves: r.visitaClaves,
+          aConfirmar: r.visitaAConfirmar, claves: r.visitaClaves, sinContestar: hoyViene,
         }).catch((e) => console.error('No se pudo agendar:', e?.message ?? e));
       } else if (r.derivar) {
         /* TODO LO QUE PIDE UNA PERSONA VA A IMPORTANTE (Maxi, 30/10). */
