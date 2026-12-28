@@ -1,0 +1,42 @@
+/* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
+   Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
+   `node test/aviso-visita.test.js`. Los datos son inventados. */
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia } from '../src/aviso-visita.js';
+import { PLANTILLAS, textoDe } from '../src/plantillas.js';
+
+let fallas = 0, total = 0;
+const ok = (cond, msg) => { total++; if (!cond) { fallas++; console.log(`✗ ${msg}`); } };
+const igual = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)}`);
+const HOY = '2026-12-28';
+
+igual(cuandoViene('2026-12-28', HOY), 'hoy, lunes 28/12', 'hoy sin hora');
+igual(cuandoViene('2026-12-29 11:00', HOY), 'mañana, martes 29/12 a las 11:00', 'mañana con hora');
+igual(cuandoViene('2027-01-02 10:00', HOY), 'el sábado 2/1 a las 10:00', 'otro día');
+
+const wa = { canal: 'whatsapp', externo_id: '5491100000000', nombre: 'Ana' };
+const partes = partesDelAviso({ chat: wa, visita: '2026-12-28', hoy: HOY, auto: 'Toyota Corolla 2015', detalle: 'paga de contado.' });
+igual(textoDe(PLANTILLA_AVISO, partes),
+  'Hola, Ana (contacto: +5491100000000) confirmó que viene hoy, lunes 28/12 a ver el Toyota Corolla 2015. '
+  + 'Detalle de la charla: paga de contado. Te aviso para que lo estén esperando.', 'como en Motors');
+igual(partesDelAviso({ chat: { canal: 'whatsapp', externo_id: '5491100000000', nombre: '-' }, visita: HOY, hoy: HOY }),
+  ['un cliente', '+5491100000000', 'hoy, lunes 28/12', 'auto', 'sin más datos'], 'sin nombre, auto ni detalle');
+igual(partesDelAviso({ chat: { canal: 'instagram', externo_id: '1', nombre: 'ejemplo.ar' }, visita: HOY, hoy: HOY }).slice(0, 2),
+  ['@ejemplo.ar', 'Instagram @ejemplo.ar'], 'instagram');
+ok(partesDelAviso({ chat: wa, visita: HOY, hoy: HOY, detalle: 'una\nlínea\ty    otra' })[4] === 'una línea y otra',
+  'sin saltos de línea');
+
+const nuestro = 'Entregando el tuyo ponés USD 8.500 de diferencia.';
+igual(conDiferencia('entrega su auto.', 8500, [nuestro]),
+  'entrega su auto. Le pasamos: pone USD 8.500 de diferencia', 'diferencia dicha');
+igual(conDiferencia('entrega su auto', 6000, ['son 6 mil arriba']),
+  'entrega su auto. Le pasamos: pone USD 6.000 de diferencia', 'dicha como 6 mil');
+igual(conDiferencia('entrega su auto', 9000, [nuestro]), 'entrega su auto', 'número que no dijimos');
+igual(conDiferencia('entrega su auto', 850, [nuestro]), 'entrega su auto', 'no vale un pedazo de otro número');
+igual(conDiferencia('paga de contado.', null, []), 'paga de contado', 'sin diferencia');
+
+const p = PLANTILLAS.find((x) => x.nombre === PLANTILLA_AVISO);
+ok(p && p.categoria === 'UTILITY' && p.ejemplo.length === 5, 'plantilla con sus cinco ejemplos');
+ok(p && !/^\{\{|\}\}$/.test(p.texto), 'Meta no deja empezar ni terminar en variable');
+
+console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
+process.exit(fallas ? 1 : 0);

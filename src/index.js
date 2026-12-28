@@ -34,6 +34,7 @@ import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
+import { PLANTILLA_AVISO, partesDelAviso, conDiferencia } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4743,7 +4744,65 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
     (nueva.motivo ? `\n${nueva.motivo}` : '') +
     (aConfirmar ? `\n\n${visita.slice(0, 10) === diaDeBsAs() ? 'QUIERE VENIR HOY: no le contesté nada y el chat queda para el equipo. Escribile vos.' : 'No lo cerró del todo: confirmásela vos.'} Queda en amarillo y no le sale la confirmación de las 17 del día anterior.`
       : `\n\nSe la confirmé yo. Ponelo en Visita posible.`));
-  /* Queda en el panel; por WhatsApp no (Maxi, 24/11). */
+  /* POR WHATSAPP, COMO EN MANNA MOTORS (Maxi, 28/12: "quiero hacer lo mismo en
+     Manna Selected"). Sale cuando la visita queda firme o cuando dice que viene
+     hoy. Cambia el "por WhatsApp no" del 24/11 sólo para las visitas. */
+  if (!aConfirmar || visita.slice(0, 10) === diaDeBsAs()) {
+    await avisarVisitaPorWhatsapp(env, chat, nueva, nombre).catch((e) => anotarAviso(env,
+      `No pude mandarte por WhatsApp el aviso de la visita: ${String(e?.message ?? e).slice(0, 150)}`));
+  }
+}
+
+async function avisarVisitaPorWhatsapp(env, chat, v, nombre = null) {
+  const jefe = await chatDelJefe(env);
+  if (!jefe || chat.id === jefe.id || chat.id === COLO_CHAT) return;
+  const { results = [] } = await env.DB.prepare(
+    `SELECT direccion, texto, creado FROM mensajes WHERE conversacion_id = ? AND clase = 'mensaje'
+        AND creado > datetime('now','-14 days') ORDER BY id DESC LIMIT 30`
+  ).bind(chat.id).all();
+  const detalle = await resumenParaElSalon(env, results.reverse())
+    .catch((e) => { console.error('Aviso de visita, resumen:', e?.name ?? ''); return null; })
+    || [v.condiciones, ...(v.claves ?? [])].filter(Boolean).join(', ');
+  const partes = partesDelAviso({ chat, nombre, visita: v.visita, hoy: diaDeBsAs(), auto: v.auto, detalle });
+  let id, texto;
+  try {
+    id = await mandarPlantilla(env, jefe, PLANTILLA_AVISO, partes);
+    texto = textoDe(PLANTILLA_AVISO, partes);
+  } catch (e) {
+    /* Mientras Meta no apruebe la nueva, sale con la que ya está aprobada. */
+    console.error('Aviso de visita, plantilla nueva:', e?.message ?? e);
+    const [quien, contacto, cuando, auto, resumen] = partes;
+    const otra = [cuando, `${quien} (${contacto})`, auto, resumen];
+    id = await mandarPlantilla(env, jefe, 'visita_agendada', otra);
+    texto = textoDe('visita_agendada', otra);
+  }
+  await guardarSaliente(env, jefe.id, texto, 'ia', id);
+}
+
+/* Cómo viene el cliente, en una línea, para el que lo atiende en el salón. */
+async function resumenParaElSalon(env, mensajes) {
+  if (!env.ANTHROPIC_API_KEY || !mensajes.length) return null;
+  const charla = mensajes.map((m) => `${m.direccion === 'entrante' ? 'CLIENTE' : 'NOSOTROS'}: `
+    + String(m.texto ?? '').replace(/\s+/g, ' ').slice(0, 300)).join('\n');
+  const r = await clienteIA(env, 'Aviso de visita').messages.create({
+    model: MODELO, max_tokens: 500, thinking: { type: 'disabled' },
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        detalle: { type: 'string' },
+        diferencia_usd: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+      },
+      required: ['detalle', 'diferencia_usd'] } } },
+    messages: [{ role: 'user', content: `Concesionaria de autos en Buenos Aires. Un cliente viene al salón. Leé la charla y resumí en una línea corta, en español rioplatense, cómo viene, para el que lo atiende.
+"detalle": empezá directo por lo que importa: "paga de contado", "entrega su Toyota Corolla 2015 con 90.000 km", "quiere financiar" o "todavía no dijo cómo paga". Podés sumar un dato útil para atenderlo (de dónde viene, con quién, qué quiere revisar). Sólo lo que está en la charla: no inventes ni supongas. Sin precios ni importes de dinero.
+"diferencia_usd": si NOSOTROS le dijimos cuánta plata tiene que poner arriba de su auto, ese número en dólares. No es el precio de nuestro auto. Si no se la dijimos, null.
+
+CHARLA:
+${charla}` }],
+  });
+  const dato = JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+  return conDiferencia(dato.detalle, dato.diferencia_usd,
+    mensajes.filter((m) => m.direccion !== 'entrante').map((m) => m.texto));
 }
 
 /* LA VISITA, BIEN CLARA PARA MAXI (23/11: "bien formulado y bien claro. Quiero

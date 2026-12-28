@@ -1,0 +1,54 @@
+/* EL AVISO DE VISITA AL EQUIPO, POR WHATSAPP (Maxi, 28/12: "eso lo hacemos en
+   Manna Motors. Quiero hacer lo mismo en Manna Selected"). Un mensaje por visita,
+   con el formato de Motors. Acá sólo se arma el texto; lo manda index.js. */
+
+export const PLANTILLA_AVISO = 'aviso_visita_equipo';
+
+/* Meta no acepta saltos de línea en una variable, ni que vaya vacía. */
+const limpio = (t, largo, siNo) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, largo) || siNo;
+
+/* "hoy, lunes 28/12", "mañana, martes 29/12 a las 11:00", "el sábado 2/1 a las 10:00".
+   `visita` es "AAAA-MM-DD[ HH:MM]" y `hoy` "AAAA-MM-DD", en hora de Buenos Aires. */
+export function cuandoViene(visita, hoy) {
+  const dia = visita.slice(0, 10);
+  const mediodia = (d) => new Date(`${d}T12:00:00-03:00`);
+  const faltan = Math.round((mediodia(dia) - mediodia(hoy)) / 864e5);
+  const semana = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long' }).format(mediodia(dia));
+  const fecha = `${semana} ${Number(dia.slice(8, 10))}/${Number(dia.slice(5, 7))}`;
+  const cuando = faltan === 0 ? `hoy, ${fecha}` : faltan === 1 ? `mañana, ${fecha}` : `el ${fecha}`;
+  return visita.length > 10 ? `${cuando} a las ${visita.slice(11, 16)}` : cuando;
+}
+
+/* Las cinco variables de la plantilla, en orden: quién, contacto, cuándo,
+   qué auto viene a ver y el detalle de la charla. */
+export function partesDelAviso({ chat, nombre = null, visita, hoy, auto = null, detalle = null }) {
+  const suyo = limpio(nombre || (chat.nombre === '-' ? '' : chat.nombre), 60, '');
+  let quien = suyo || 'un cliente';
+  let contacto = `+${String(chat.externo_id ?? '').replace(/\D/g, '')}`;
+  if (chat.canal === 'instagram') {
+    const usuario = limpio(chat.nombre, 60, '');
+    quien = suyo && suyo !== usuario ? suyo : usuario ? `@${usuario}` : 'un cliente';
+    contacto = usuario ? `Instagram @${usuario}` : 'Instagram';
+  } else if (chat.canal === 'messenger') {
+    contacto = 'Facebook Messenger';
+  }
+  return [quien, contacto, cuandoViene(visita, hoy), limpio(auto, 80, 'auto'),
+    limpio(detalle, 400, '').replace(/[.\s]+$/, '') || 'sin más datos'];
+}
+
+/* LA DIFERENCIA SÓLO SI LA DIJIMOS NOSOTROS: el número tiene que estar escrito en
+   un mensaje nuestro ("8.500", "8500" u "8 mil"). Si no está, no va. */
+export function conDiferencia(detalle, usd, nuestros) {
+  const base = String(detalle ?? '').trim().replace(/[.\s]+$/, '');
+  const n = Number(usd);
+  if (!Number.isInteger(n) || n <= 0) return base;
+  const dicho = (nuestros ?? []).some((t) => {
+    const s = String(t ?? '').replace(/(\d)[.,](\d{3})(?!\d)/g, '$1$2');
+    return new RegExp(`(^|\\D)${n}(\\D|$)`).test(s)
+      || (n % 1000 === 0 && new RegExp(`(^|\\D)${n / 1000} ?(mil|k)\\b`, 'i').test(s));
+  });
+  if (!dicho) return base;
+  const monto = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return [base, `Le pasamos: pone USD ${monto} de diferencia`].filter(Boolean).join('. ');
+}

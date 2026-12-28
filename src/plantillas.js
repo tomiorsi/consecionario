@@ -59,6 +59,14 @@ export const PLANTILLAS = [
     ejemplo: ['jueves 12/11 16:00 h', 'Martín Pérez', 'BMW 330i, permuta con su auto', 'Viene desde Mar del Plata'],
   },
   {
+    nombre: 'aviso_visita_equipo',
+    categoria: 'UTILITY',
+    porque: 'Aviso interno al equipo de que un cliente confirmó que viene, como en Manna Motors.',
+    texto: 'Hola, {{1}} (contacto: {{2}}) confirmó que viene {{3}} a ver el {{4}}. '
+         + 'Detalle de la charla: {{5}}. Te aviso para que lo estén esperando.',
+    ejemplo: ['Carlos', '+5491100000000', 'hoy, lunes 28/12', 'BMW 325i 2011', 'paga de contado'],
+  },
+  {
     nombre: 'visita_hola',
     categoria: 'UTILITY',
     porque: 'Abre la charla con quien tiene una visita agendada y hace más de 24 horas que no escribe.',
