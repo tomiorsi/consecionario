@@ -4159,7 +4159,7 @@ async function avisarConsultaPorWhatsapp(env, chat, pregunta, auto) {
   const jefe = await chatDelJefe(env);
   if (!jefe || chat.id === jefe.id || chat.id === COLO_CHAT) return null;
   const partes = partesDeLaConsulta({ chat, pregunta, auto });
-  let texto = textoDe(PLANTILLA_CONSULTA, partes);
+  const texto = textoDe(PLANTILLA_CONSULTA, partes);
   let id;
   try { id = await mandarPlantilla(env, jefe, PLANTILLA_CONSULTA, partes); }
   catch (e) {
@@ -4172,8 +4172,11 @@ async function avisarConsultaPorWhatsapp(env, chat, pregunta, auto) {
     if (suyo && Date.now() - msUtc(suyo.creado) < 23 * HORAS) id = await mandarUno(env, jefe, texto);
     else {
       const tema = `un cliente para atender, ${partes[0]} (${partes[1]}), con una consulta que la IA no sabe, ${partes[2]}`;
-      id = await mandarPlantilla(env, jefe, 'pendientes_para_maxi', [tema]);
-      texto = `Hola Maxi! Tenés novedades del negocio: ${tema}. Respondé este mensaje y te mando el detalle completo.`;
+      const otro = await mandarPlantilla(env, jefe, 'pendientes_para_maxi', [tema]);
+      await guardarSaliente(env, jefe.id,
+        `Hola Maxi! Tenés novedades del negocio: ${tema}. Respondé este mensaje y te mando el detalle completo.`, 'ia', otro);
+      /* Este no es el aviso: un "dale" contestándolo no le puede salir al cliente. */
+      return null;
     }
   }
   await guardarSaliente(env, jefe.id, texto, 'ia', id);
