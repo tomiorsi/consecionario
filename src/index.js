@@ -4078,6 +4078,28 @@ async function anotarAviso(env, texto, { tipo = null } = {}) {
   return true;
 }
 
+/* SI UN MENSAJE NO LLEGA, META LO AVISA DESPUÉS (28/12: una prueba a Maxi salió
+   aceptada y no llegó). Se anota la falla, sin el texto del mensaje; de lo que se le
+   manda a Maxi, también si se entregó. */
+async function anotarEstadosDeEnvio(env, aviso) {
+  const jefe = soloDigitos(env.SUPERVISOR_WHATSAPP).slice(-8);
+  const nuevos = [];
+  for (const e of aviso?.entry ?? []) for (const c of e.changes ?? []) for (const s of c.value?.statuses ?? []) {
+    const suyo = Boolean(jefe) && soloDigitos(s.recipient_id).slice(-8) === jefe;
+    if (s.status !== 'failed' && !suyo) continue;
+    const falla = s.errors?.[0];
+    nuevos.push({ cuando: new Date().toISOString(), para: soloDigitos(s.recipient_id).slice(-4), estado: s.status,
+      id: s.id, codigo: falla?.code ?? null,
+      motivo: String(falla?.error_data?.details || falla?.title || '').slice(0, 250) || null });
+  }
+  if (!nuevos.length) return;
+  const antes = (await leerEstado(env, 'estados_de_envio'))?.valor ?? [];
+  await guardarEstado(env, 'estados_de_envio', [...antes, ...nuevos].slice(-40));
+  for (const f of nuevos.filter((x) => x.estado === 'failed')) {
+    await anotarAviso(env, `No se entregó un WhatsApp al número terminado en ${f.para}: ${f.motivo ?? 'sin motivo'} (código ${f.codigo ?? '?'})`);
+  }
+}
+
 async function escribirleAlJefe(env, texto, { respuesta = false } = {}) {
   if (!respuesta) return anotarAviso(env, texto);
   const jefe = await chatDelJefe(env);
@@ -6923,6 +6945,7 @@ async function recibirDeMeta(peticion, env, ctx) {
   /* LOS ESTADOS DE LOS ENVÍOS DEL RETARGETING (entregado, leído, falló).
      Sólo con firma verificada, como todo lo que se usa. */
   if (verificado) await RT.estadosDelAviso(env, aviso).catch((e) => console.error('Retargeting, estados:', e?.message ?? e));
+  if (verificado) await anotarEstadosDeEnvio(env, aviso).catch((e) => console.error('Estados de envío:', e?.message ?? e));
 
   let guardados = 0;
   let disparos = [];
@@ -8398,6 +8421,17 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     await guardarEstado(env, 'consultas',
       [...consultas, { n, chat: jefe.id, pregunta: partes[2], aviso: id, cuando: new Date().toISOString() }].slice(-30));
     return json({ enviado: Boolean(id), chat: jefe.id });
+  }
+
+  /* SI LA CUENTA PUEDE MANDAR, y qué dijo Meta de los últimos envíos. Sólo lee. */
+  if (ruta === '/api/admin/whatsapp/salud' && metodo === 'GET') {
+    const pedir = async (id) => (await fetch(`${GRAPH}/${id}?fields=health_status`,
+      { headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}` } })).json().catch(() => ({}));
+    return json({
+      numero: await pedir(env.WHATSAPP_PHONE_ID),
+      cuenta: await pedir(env.WHATSAPP_CUENTA_ID),
+      envios: (await leerEstado(env, 'estados_de_envio'))?.valor ?? [],
+    });
   }
 
   if (ruta === '/api/admin/whatsapp/diagnostico' && metodo === 'GET') {
