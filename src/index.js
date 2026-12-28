@@ -34,7 +34,7 @@ import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
-import { partesDelAviso, conDiferencia, conNota, intentosDelAviso } from './aviso-visita.js';
+import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -619,6 +619,7 @@ function mensajesDelAviso(aviso, nuestroId = null) {
             externo_id: m.from,
             nombre: nombres[m.from] ?? null,
             mensaje_id: m.id,
+            cita: m.context?.id ?? null,
             tipo: delBoton ? 'texto' : tipoConocido(m.type),
             /* Una foto con leyenda trae texto igual: "este es el mío,
                tiene 40 mil km" es justo lo que el bot tiene que leer. */
@@ -948,8 +949,8 @@ async function guardarEntrantes(env, lista) {
     if (r.meta?.changes && (m.direccion ?? 'entrante') === 'entrante') {
       /* Si la misma persona mandó varios en un aviso, cuenta el último. */
       const previo = disparos.find((d) => d.conversacion === conv.id);
-      if (previo) previo.mensaje = r.meta.last_row_id;
-      else disparos.push({ conversacion: conv.id, canal: m.canal, mensaje: r.meta.last_row_id });
+      if (previo) Object.assign(previo, { mensaje: r.meta.last_row_id, cita: m.cita ?? null });
+      else disparos.push({ conversacion: conv.id, canal: m.canal, mensaje: r.meta.last_row_id, cita: m.cita ?? null });
     }
   }
   /* Los audios nuevos viajan colgados de la lista, para pasarlos a texto
@@ -2822,7 +2823,8 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
      sin buscar y con la forma obligada, que esa sí la garantiza la API.
      Un cliente esperando es peor que una respuesta sin cita. */
   let dato = loQueDijo(respuesta);
-  if (!dato.partes.length) {
+  const eligioCallar = () => dato.responder === false || Boolean(String(dato.no_supo ?? '').trim());
+  if (!dato.partes.length && !eligioCallar()) {
     /* Sin el texto del mensaje: en el log van el motivo del corte y los
        tipos de bloque, que alcanzan para entender qué pasó. */
     console.error('Sin JSON, repregunta:', JSON.stringify({
@@ -2846,7 +2848,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     .replace(/<\/?cite\b[^>]*>/gi, '')
     .replace(/<\/?[a-z][^>]*>/gi, '')
     .replace(/[¿¡]/g, '').replace(/[ \t]{2,}/g, ' ').trim()).filter(Boolean);
-  if (!partes.length) throw new Error('Claude no devolvió una respuesta');
+  if (!partes.length && !eligioCallar()) throw new Error('Claude no devolvió una respuesta');
 
   /* El número de auto se cruza con el stock: uno inventado o vendido no
      llega a ningún lado. */
@@ -2921,10 +2923,17 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
 
   /* LA TRANSFERENCIA SALE CON LOS TEXTOS DE MAXI (28/12), con la cuenta sobre el precio
      del auto del que se habla. */
-  const conTransferencia = ponerTransferencia(partes, (autos ?? []).find((a) => a.id === dato.ficha_de)
+  const autoHablado = (autos ?? []).find((a) => a.id === dato.ficha_de)
     ?? autoDeLaCharla(autos, desdeNuevo ? todosPrivados.filter((m) => msUtc(m.creado) >= desdeNuevo) : todosPrivados, anuncio)
-    ?? (autos ?? []).find((a) => origenSabido?.tipo === 'auto' && a.id === origenSabido.auto) ?? null);
+    ?? (autos ?? []).find((a) => origenSabido?.tipo === 'auto' && a.id === origenSabido.auto) ?? null;
+  const conTransferencia = ponerTransferencia(partes, autoHablado);
   if (conTransferencia) partes.splice(0, partes.length, ...conTransferencia);
+
+  /* SI NO SABE, NO DICE NADA (Maxi, 28/12): ni "lo consulto" ni relleno. Lo que sí
+     sabe de ese mismo mensaje sale igual; el speech de presentación también. */
+  const dudas = !esComentario && !speech && Boolean(String(dato.no_supo ?? '').trim());
+  if (dudas) partes.splice(0, partes.length, ...(dato.responder === false ? [] : sinPromesas(partes)));
+  const callado = !partes.length;
 
   return {
     partes,
@@ -2937,7 +2946,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     derivar: dato.pasar_a_persona ? String(dato.pasar_a_persona).slice(0, 200) : null,
     /* A un privado se le contesta siempre; a un comentario, si el bot
        decide que hay algo concreto que contestar. */
-    responder: esComentario ? dato.responder === true
+    responder: callado ? false : esComentario ? dato.responder === true
       : dato.responder !== false || (!dato.pasar_a_persona && mandoAlgoConcreto(todosPrivados) && !juntandoFotos(todosPrivados)),
     megusta: esComentario && dato.megusta === true,
     /* LA RESPUESTA PÚBLICA (Maxi, 26/11): sólo en comentarios y sin privado. */
@@ -2960,6 +2969,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     intencionCompra: dato.intencion_compra ? String(dato.intencion_compra).slice(0, 200) : null,
     listoParaCotizar: dato.listo_para_cotizar === true && ['permuta', 'consignacion'].includes(dato.para_tasar),
     noSupo: typeof dato.no_supo === 'string' && dato.no_supo.trim() ? dato.no_supo.trim().slice(0, 200) : null,
+    autoHablado: autoHablado ? [autoHablado.marca, autoHablado.modelo, autoHablado.anio].filter(Boolean).join(' ') : null,
     consulta: dato.consulta_a_maxi ? String(dato.consulta_a_maxi).slice(0, 400) : null,
     visita: esComentario ? null : /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '') ? dato.visita
       : visitaDeRespaldo(partes.join(' ')),
@@ -4120,19 +4130,54 @@ const LISTAS = {
 const lineaDe = (chat, estado, detalle) =>
   `${quienEs(chat)} (${estado})${detalle ? `  ${detalle}` : ''}`;
 
-async function consultarAlJefe(env, chat, pregunta, loQueDijo) {
+async function consultarAlJefe(env, chat, pregunta, loQueDijo, { porWhatsapp = false, auto = null, clave = null } = {}) {
   if (!soloDigitos(env.SUPERVISOR_WHATSAPP)) return;
   const consultas = (await leerEstado(env, 'consultas'))?.valor ?? [];
-  /* Una por chat: si ya hay una esperando, no se lo vuelve a molestar. */
-  if (consultas.some((c) => c.chat === chat.id)) return;
+  /* Lo que no sabe se avisa cada pregunta distinta: con el bot callado, la segunda
+     se perdía. El resto, una por chat. */
+  if (consultas.some((c) => c.chat === chat.id
+    && (!porWhatsapp || mismaPregunta(c.clave ?? c.pregunta, clave ?? pregunta)))) return;
   const n = (consultas.reduce((m, c) => Math.max(m, c.n ?? 0), 0) || 0) + 1;
-  consultas.push({ n, chat: chat.id, pregunta, cuando: new Date().toISOString() });
+  const consulta = { n, chat: chat.id, pregunta, clave, cuando: new Date().toISOString() };
+  consultas.push(consulta);
   await guardarEstado(env, 'consultas', consultas.slice(-30));
 
   await escribirleAlJefe(env,
     `Consulta ${n}\n${lineaDe(chat, LISTAS.permuta, 'Esperando tu respuesta')}\n${pregunta}` +
     (loQueDijo ? `\n\nLo último que escribió: «${String(loQueDijo).slice(0, 200)}»` : '') +
     `\n\nContestame acá y sigo yo con el cliente.`);
+  if (!porWhatsapp) return;
+  const aviso = await avisarConsultaPorWhatsapp(env, chat, pregunta, auto);
+  if (!aviso) return;
+  const ahora = (await leerEstado(env, 'consultas'))?.valor ?? [];
+  await guardarEstado(env, 'consultas', ahora.map((c) => (c.n === n ? { ...c, aviso } : c)));
+}
+
+/* EL AVISO, COMO EN MANNA MOTORS (28/12). Devuelve el id del mensaje: si Maxi lo
+   contesta deslizando, se sabe a qué cliente va la respuesta. */
+async function avisarConsultaPorWhatsapp(env, chat, pregunta, auto) {
+  const jefe = await chatDelJefe(env);
+  if (!jefe || chat.id === jefe.id || chat.id === COLO_CHAT) return null;
+  const partes = partesDeLaConsulta({ chat, pregunta, auto });
+  let texto = textoDe(PLANTILLA_CONSULTA, partes);
+  let id;
+  try { id = await mandarPlantilla(env, jefe, PLANTILLA_CONSULTA, partes); }
+  catch (e) {
+    /* Mientras Meta la revisa: el mismo texto si él escribió hace menos de 23 h; si no,
+       la plantilla genérica que ya está aprobada. */
+    console.error('Aviso de consulta:', e?.message ?? e);
+    const suyo = await env.DB.prepare(
+      `SELECT creado FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
+        ORDER BY creado DESC LIMIT 1`).bind(jefe.id).first();
+    if (suyo && Date.now() - msUtc(suyo.creado) < 23 * HORAS) id = await mandarUno(env, jefe, texto);
+    else {
+      const tema = `un cliente para atender, ${partes[0]} (${partes[1]}), con una consulta que la IA no sabe, ${partes[2]}`;
+      id = await mandarPlantilla(env, jefe, 'pendientes_para_maxi', [tema]);
+      texto = `Hola Maxi! Tenés novedades del negocio: ${tema}. Respondé este mensaje y te mando el detalle completo.`;
+    }
+  }
+  await guardarSaliente(env, jefe.id, texto, 'ia', id);
+  return id;
 }
 
 /* LO QUE CLAUDIO NO SUPO CONTESTAR (Maxi, 16/12): la lista para cargar cada
@@ -4199,7 +4244,7 @@ const FORMA_DEL_JEFE = {
   additionalProperties: false,
 };
 
-async function atenderAlJefe(env, conversacionId, mensajeId, { porPanel = false } = {}) {
+async function atenderAlJefe(env, conversacionId, mensajeId, { porPanel = false, cita = null } = {}) {
   if (!env.ANTHROPIC_API_KEY) return;
   /* Como con los clientes: si manda tres seguidos, se lee el último. Lo
      que llega por el panel ya viene entero. */
@@ -4208,10 +4253,12 @@ async function atenderAlJefe(env, conversacionId, mensajeId, { porPanel = false 
     `SELECT id, direccion, texto FROM mensajes WHERE conversacion_id = ?
       ORDER BY creado DESC, id DESC LIMIT 6`
   ).bind(conversacionId).all();
-  const dijo = ultimos?.[0];
+  const consultas = (await leerEstado(env, 'consultas'))?.valor ?? [];
+  const porCita = cita ? consultas.find((c) => c.aviso === cita) ?? null : null;
+  /* Si deslizó un aviso, vale aunque después haya escrito otra cosa. */
+  const dijo = porCita ? (ultimos ?? []).find((m) => m.id === mensajeId) : ultimos?.[0];
   if (!dijo || dijo.id !== mensajeId || dijo.direccion !== 'entrante' || !dijo.texto) return;
 
-  const consultas = (await leerEstado(env, 'consultas'))?.valor ?? [];
   const aprendizajes = (await leerEstado(env, 'aprendizajes'))?.valor ?? [];
   const porEntrar = (await leerEstado(env, 'por_entrar'))?.valor ?? [];
   const agenda = ((await leerEstado(env, 'agenda'))?.valor ?? [])
@@ -4224,7 +4271,9 @@ async function atenderAlJefe(env, conversacionId, mensajeId, { porPanel = false 
   /* Cada consulta con lo último de su charla, para que la respuesta al
      cliente siga el hilo. */
   const conHilo = [];
-  for (const c of consultas.slice(-8)) {
+  const enEspera = consultas.slice(-8);
+  if (porCita && !enEspera.includes(porCita)) enEspera.push(porCita);
+  for (const c of enEspera) {
     const chat = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?')
       .bind(c.chat).first();
     if (!chat) continue;
@@ -4239,7 +4288,7 @@ async function atenderAlJefe(env, conversacionId, mensajeId, { porPanel = false 
   /* POR EL PANEL, SÓLO LO ÚLTIMO (1/11): las respuestas del panel van a
      los avisos y no quedan en el chat, así que los pedidos anteriores se
      veían sin contestar y se volvían a hacer (recordatorios duplicados). */
-  const charla = (porPanel ? (ultimos ?? []).slice(0, 1) : (ultimos ?? []).slice().reverse())
+  const charla = (porCita ? [dijo] : porPanel ? (ultimos ?? []).slice(0, 1) : (ultimos ?? []).slice().reverse())
     .map((m) => `${m.direccion === 'entrante' ? 'Maxi' : 'Bot'}: ${m.texto ?? ''}`).join('\n');
 
   const client = clienteIA(env, 'Hablar con Maxi');
@@ -4253,6 +4302,7 @@ consultas que le hiciste o te enseña cómo trabajar. No es un cliente.
 
 CONSULTAS QUE ESTÁN ESPERANDO
 ${conHilo.join('\n\n') || '(ninguna)'}
+${porCita ? `\nMAXI DESLIZÓ EL AVISO DE LA CONSULTA ${porCita.n}: lo que escribió es la respuesta para ese cliente. En "al_cliente" va lo que dijo, sin agregar datos.` : ''}
 
 HOY ES ${hoyEnBsAs()}.
 
@@ -4493,13 +4543,13 @@ Qué hacer con lo que escribió:
   }
 
   /* La consulta contestada: se sigue con el cliente y sale de la lista. */
-  const c = consultas.find((x) => x.n === dato.consulta);
+  const c = porCita ?? consultas.find((x) => x.n === dato.consulta);
   if (c) {
-    await guardarEstado(env, 'consultas', consultas.filter((x) => x.n !== c.n));
+    await guardarEstado(env, 'consultas', ((await leerEstado(env, 'consultas'))?.valor ?? []).filter((x) => x.n !== c.n));
     const chat = await env.DB.prepare('SELECT id, canal, externo_id, humano FROM conversaciones WHERE id = ?')
       .bind(c.chat).first();
     const partes = (dato.al_cliente ?? []).map((t) => String(t).trim()).filter(Boolean);
-    if (chat && !chat.humano && partes.length) {
+    if (chat && (porCita || !chat.humano) && partes.length) {
       try { await mandarRespuesta(env, chat, { partes, autor: 'ia' }); }
       catch (e) {
         console.error('No se pudo seguir con el cliente:', e?.message ?? e);
@@ -6606,8 +6656,10 @@ async function atenderSolo(env, disparos) {
           .catch((e) => console.error('No se pudo anotar lo que no supo:', e?.message ?? e));
       }
 
-      if (r.consulta && !r.derivar) {
-        await consultarAlJefe(env, chat, r.consulta, r.ultimo?.texto)
+      /* Callado y con una pregunta para él, también le llega. */
+      const noSabe = !r.esComentario && (Boolean(r.noSupo) || (!r.responder && !r.derivar && Boolean(r.consulta)));
+      if (noSabe || (r.consulta && !r.derivar)) {
+        await consultarAlJefe(env, chat, r.consulta ?? r.noSupo, r.ultimo?.texto, { porWhatsapp: noSabe, auto: r.autoHablado, clave: r.noSupo })
           .catch((e) => console.error('No se pudo consultar a Maxi:', e?.message ?? e));
       }
 
@@ -6904,7 +6956,7 @@ async function recibirDeMeta(peticion, env, ctx) {
         (esElJefe(env, c) && !cfgPrueba ? delJefe : deClientes).push(d);
       }
       for (const d of delJefe) {
-        await atenderAlJefe(env, d.conversacion, d.mensaje)
+        await atenderAlJefe(env, d.conversacion, d.mensaje, { cita: d.cita })
           .catch((e) => console.error('No se pudo atender a Maxi:', e?.message ?? e));
       }
       /* La agenda primero: no depende de que la IA conteste (Maxi, 17/12). */
