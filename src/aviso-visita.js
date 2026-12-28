@@ -34,7 +34,23 @@ export function partesDelAviso({ chat, nombre = null, visita, hoy, auto = null, 
     contacto = 'Facebook Messenger';
   }
   return [quien, contacto, cuandoViene(visita, hoy), limpio(auto, 80, 'auto'),
-    limpio(detalle, 400, '').replace(/[.\s]+$/, '') || 'sin más datos'];
+    limpio(detalle, 500, '').replace(/[.\s]+$/, '') || 'sin más datos'];
+}
+
+/* El resumen de la charla más lo que falta hacer. El resumen se acorta para que
+   la nota entre siempre. */
+export function conNota(resumen, nota) {
+  return [limpio(resumen, 300, '').replace(/[.\s]+$/, ''), nota].filter(Boolean).join('. ');
+}
+
+/* Con qué plantillas se intenta, en orden. "aviso_visita_equipo" dice "confirmó que
+   viene"; si está a confirmar o no quedó claro va con "visita_agendada", que no lo
+   afirma. Esa también es el respaldo si la primera falla. */
+export function intentosDelAviso(partes, neutra = false) {
+  const [quien, contacto, cuando, auto, detalle] = partes;
+  const agendada = { plantilla: 'visita_agendada',
+    valores: [neutra ? `${cuando}, sin confirmar` : cuando, `${quien} (${contacto})`, auto, detalle] };
+  return neutra ? [agendada] : [{ plantilla: PLANTILLA_AVISO, valores: partes }, agendada];
 }
 
 /* LA DIFERENCIA SÓLO SI LA DIJIMOS NOSOTROS: el número tiene que estar escrito en
