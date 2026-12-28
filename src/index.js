@@ -33,6 +33,7 @@ import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.
 import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
+import { rutasConexiones } from './conexiones.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -7238,6 +7239,12 @@ export default {
       if (ruta.startsWith('/api/admin')) {
         if (!(await sesionValida(peticion, env))) return error('Sin sesión', 401);
         if (ruta === '/api/admin/gasto-ia') return rutaGasto(peticion, env, metodo);
+        /* La pantalla en inglés de conexiones y moderación (src/conexiones.js). */
+        if (ruta.startsWith('/api/admin/conexiones/')) {
+          const r = await rutasConexiones(peticion, env, ruta, metodo,
+            { json, error, igLlamar, fbLlamar, fbComoPagina, paginaId: LA_PAGINA(env) });
+          return r ?? error('No existe', 404);
+        }
         if (ruta.startsWith('/api/admin/retargeting/')) {
           const r = await RT.rutas(peticion, env, ruta, metodo, ayudasRT(env));
           if (r) return r;

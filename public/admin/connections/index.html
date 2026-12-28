@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Manna Selected Hub · Connections</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{ --fondo:#0b0b0c; --panel:#141416; --linea:#2a2a2e; --tinta:#f2f2f0; --apagado:#9a9aa0; --verde:#4ade80; --rojo:#ff7b7b; --azul:#7db4ff }
+*{ box-sizing:border-box }
+body{ margin:0; background:var(--fondo); color:var(--tinta); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif }
+header{ display:flex; align-items:center; gap:1rem; padding:.9rem 1.5rem; border-bottom:1px solid var(--linea) }
+header h1{ font-size:1rem; margin:0; font-weight:600; letter-spacing:.02em }
+header .sub{ color:var(--apagado); font-size:.8rem }
+header a{ margin-left:auto; color:var(--apagado); font-size:.8rem }
+nav{ display:flex; gap:.4rem; padding:.8rem 1.5rem 0; flex-wrap:wrap }
+nav button{ background:transparent; color:var(--apagado); border:1px solid var(--linea); border-radius:999px; padding:.45rem 1rem; font:inherit; font-size:.85rem; cursor:pointer }
+nav button[aria-pressed="true"]{ background:var(--tinta); color:#000; border-color:var(--tinta); font-weight:600 }
+main{ display:grid; grid-template-columns:minmax(0,1fr) 22rem; gap:1.2rem; padding:1.2rem 1.5rem 3rem; align-items:start }
+@media (max-width:900px){ main{ grid-template-columns:1fr } }
+section.tarjeta{ background:var(--panel); border:1px solid var(--linea); border-radius:8px; padding:1.1rem 1.2rem; margin-bottom:1rem }
+h2{ font-size:.95rem; margin:0 0 .2rem }
+.permiso{ display:inline-block; font:12px/1 ui-monospace,Menlo,monospace; color:var(--azul); border:1px solid #29456b; border-radius:4px; padding:.25rem .4rem; margin:.1rem .3rem .1rem 0 }
+p.ayuda{ color:var(--apagado); font-size:.82rem; margin:.3rem 0 .8rem }
+.fila{ display:flex; align-items:center; gap:.7rem; padding:.55rem 0; border-top:1px solid var(--linea) }
+.fila:first-of-type{ border-top:0 }
+.fila .cuerpo{ min-width:0; flex:1 }
+.fila small{ color:var(--apagado); display:block; font-size:.78rem }
+.punto{ width:.55rem; height:.55rem; border-radius:50%; background:var(--verde); flex:none }
+.punto.no{ background:var(--apagado) }
+button.btn, .btn{ background:#202024; color:var(--tinta); border:1px solid var(--linea); border-radius:6px; padding:.45rem .8rem; font:inherit; font-size:.82rem; cursor:pointer }
+button.btn:hover{ border-color:#55555c }
+button.btn.verde{ background:#1f9d55; border-color:#1f9d55; color:#fff; font-weight:600 }
+button.btn.rojo{ color:var(--rojo) }
+button:disabled{ opacity:.45; cursor:default }
+input[type=text], textarea{ width:100%; background:#0e0e10; color:var(--tinta); border:1px solid var(--linea); border-radius:6px; padding:.55rem .7rem; font:inherit }
+textarea{ min-height:4.2rem; resize:vertical }
+.linea{ display:flex; gap:.5rem; align-items:center; margin:.5rem 0 }
+.hilo{ display:grid; gap:.45rem; margin:.8rem 0; max-height:21rem; overflow:auto }
+.burbuja{ max-width:78%; padding:.5rem .7rem; border-radius:10px; background:#222226; justify-self:start }
+.burbuja.nuestra{ justify-self:end; background:#1d3a5c }
+.burbuja small{ display:block; color:var(--apagado); font-size:.7rem; margin-top:.2rem; word-break:break-all }
+.estado{ font-size:.82rem; margin:.5rem 0 0; min-height:1.2rem }
+.estado.bien{ color:var(--verde) } .estado.mal{ color:var(--rojo) }
+.publicaciones{ display:grid; grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr)); gap:.6rem }
+.publicacion{ background:#0e0e10; border:1px solid var(--linea); border-radius:6px; padding:0; cursor:pointer; color:inherit; text-align:left; overflow:hidden; font:inherit }
+.publicacion[aria-pressed="true"]{ border-color:var(--tinta); box-shadow:0 0 0 1px var(--tinta) }
+.publicacion img{ display:block; width:100%; aspect-ratio:1; object-fit:cover; background:#000 }
+.publicacion span{ display:block; padding:.35rem .45rem; font-size:.72rem; color:var(--apagado); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.comentario{ border-top:1px solid var(--linea); padding:.6rem 0 }
+.comentario.respuesta{ margin-left:1.6rem }
+.comentario .quien{ font-weight:600; font-size:.85rem }
+.comentario .acciones{ display:flex; gap:.4rem; margin-top:.4rem; flex-wrap:wrap }
+.etiqueta{ font-size:.68rem; border:1px solid var(--linea); border-radius:4px; padding:.05rem .35rem; color:var(--apagado); margin-left:.4rem }
+.etiqueta.oculto{ color:#ffc56b; border-color:#6b5320 }
+aside{ position:sticky; top:1rem }
+aside h2{ display:flex; align-items:center; gap:.5rem }
+#registro{ display:grid; gap:.5rem; max-height:70vh; overflow:auto; font:11.5px/1.45 ui-monospace,Menlo,monospace }
+#registro div{ border:1px solid var(--linea); border-radius:6px; padding:.45rem .55rem; background:#0e0e10; word-break:break-word }
+#registro b{ color:var(--verde) } #registro b.mal{ color:var(--rojo) }
+#registro i{ color:var(--apagado); font-style:normal }
+.oculto-del-todo{ display:none !important }
+</style>
+</head>
+<body>
+<header>
+  <h1>Manna Selected Hub</h1>
+  <span class="sub">Connections &amp; moderation · internal panel of Manna Motors Selected</span>
+  <a href="/admin">Back to the panel</a>
+</header>
+
+<div id="sinSesion" class="oculto-del-todo" style="padding:2rem 1.5rem">
+  <p>You are signed out. <a href="/admin" style="color:var(--azul)">Sign in to the panel</a> and come back to this page.</p>
+</div>
+
+<div id="todo" class="oculto-del-todo">
+<nav>
+  <button type="button" data-ver="conexiones" aria-pressed="true">1 · Connected assets</button>
+  <button type="button" data-ver="mensajes" aria-pressed="false">2 · Direct messages</button>
+  <button type="button" data-ver="comentarios" aria-pressed="false">3 · Instagram comments</button>
+</nav>
+
+<main>
+<div>
+  <!-- 1 -->
+  <div data-vista="conexiones">
+    <section class="tarjeta">
+      <h2>Instagram professional account</h2>
+      <span class="permiso">instagram_business_basic</span>
+      <p class="ayuda">The account this app works for. Read live with <code>GET /me</code>.</p>
+      <div id="cuentaIg"><p class="ayuda">Loading…</p></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Facebook Pages this app can access</h2>
+      <span class="permiso">pages_show_list</span>
+      <p class="ayuda">Pages of our own business, read live with <code>GET /me/accounts</code>. The selected Page is the one whose Messenger inbox this panel answers.</p>
+      <div id="paginas"><p class="ayuda">Loading…</p></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Webhook subscription of the selected Page</h2>
+      <span class="permiso">pages_manage_metadata</span>
+      <p class="ayuda">New Messenger messages only reach this panel if the Page is subscribed to the app. Read with <code>GET /{page-id}/subscribed_apps</code>; the button sends <code>POST /{page-id}/subscribed_apps</code>.</p>
+      <div id="suscripcion"><p class="ayuda">Loading…</p></div>
+      <div class="linea"><button class="btn" id="suscribir" type="button">Subscribe Page to webhooks</button></div>
+      <p class="estado" id="estadoSuscripcion"></p>
+    </section>
+  </div>
+
+  <!-- 2 -->
+  <div data-vista="mensajes" class="oculto-del-todo">
+    <section class="tarjeta">
+      <h2>Reply to a customer</h2>
+      <span class="permiso">instagram_business_manage_messages</span>
+      <span class="permiso">pages_messaging</span>
+      <p class="ayuda">Open the conversation of a person who wrote to us, read it, and send a reply typed by a member of our team. Replies can only be sent inside the 24-hour window that the customer opens by writing first.</p>
+      <div class="linea">
+        <label><input type="radio" name="canal" value="instagram" checked> Instagram Direct</label>
+        <label><input type="radio" name="canal" value="messenger"> Messenger (Facebook Page)</label>
+      </div>
+      <div class="linea">
+        <input type="text" id="usuario" placeholder="Customer's Instagram username or Messenger name" autocomplete="off">
+        <button class="btn" id="abrir" type="button">Open conversation</button>
+      </div>
+      <p class="estado" id="estadoAbrir"></p>
+      <div id="chat" class="oculto-del-todo">
+        <div class="fila"><span class="punto" id="ventanaPunto"></span><div class="cuerpo"><strong id="chatNombre"></strong><small id="ventana"></small></div>
+          <button class="btn" id="refrescar" type="button">Refresh</button></div>
+        <div class="hilo" id="hilo"></div>
+        <textarea id="respuesta" placeholder="Type your reply to the customer"></textarea>
+        <div class="linea"><button class="btn verde" id="enviar" type="button">Send reply</button></div>
+        <p class="estado" id="estadoEnviar"></p>
+      </div>
+    </section>
+  </div>
+
+  <!-- 3 -->
+  <div data-vista="comentarios" class="oculto-del-todo">
+    <section class="tarjeta">
+      <h2>Our Instagram posts</h2>
+      <span class="permiso">instagram_business_basic</span>
+      <p class="ayuda">Latest posts of our own account, read live with <code>GET /me/media</code>. Pick one to moderate its comments.</p>
+      <div class="publicaciones" id="publicaciones"><p class="ayuda">Loading…</p></div>
+    </section>
+
+    <section class="tarjeta oculto-del-todo" id="moderar">
+      <h2>Comments on the selected post</h2>
+      <span class="permiso">instagram_business_manage_comments</span>
+      <p class="ayuda">Read the comments, add a comment, reply to one, hide or unhide it, and delete it. The Instagram API has no call to edit the text of a comment: the change it allows on an existing comment is hiding or unhiding it.</p>
+      <div class="linea">
+        <input type="text" id="nuevoComentario" placeholder="Write a comment on this post" maxlength="300" autocomplete="off">
+        <button class="btn verde" id="comentar" type="button">Add comment</button>
+        <button class="btn" id="recargar" type="button">Refresh</button>
+      </div>
+      <p class="estado" id="estadoComentarios"></p>
+      <div id="comentarios"></div>
+    </section>
+  </div>
+</div>
+
+<aside>
+  <section class="tarjeta">
+    <h2>Live API activity</h2>
+    <p class="ayuda">Every action on this page is a real call to the Meta APIs. Newest first.</p>
+    <div id="registro"></div>
+  </section>
+</aside>
+</main>
+</div>
+<script src="/admin/connections.js?v=1"></script>
+</body>
+</html>
