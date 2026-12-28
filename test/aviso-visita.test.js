@@ -1,7 +1,7 @@
 /* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
    Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
    `node test/aviso-visita.test.js`. Los datos son inventados. */
-import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas } from '../src/aviso-visita.js';
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento } from '../src/aviso-visita.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let fallas = 0, total = 0;
@@ -65,6 +65,15 @@ igual(sinPromesas(['Lo consulto y te aviso.']), [], 'promesa sola');
 igual(sinPromesas(['Hola Ana, cómo estás?']), [], 'saludo solo');
 igual(sinPromesas(['Está en USD 16.500.', 'Lo del techo lo consulto.']), ['Está en USD 16.500.'], 'queda el precio');
 igual(sinPromesas(['Sí, tiene Bluetooth.']), ['Sí, tiene Bluetooth.'], 'una respuesta corta no es un saludo');
+
+/* Cuándo avisa en el momento (hora de Buenos Aires = UTC menos 3). */
+const alas = (utc) => Date.parse(utc);
+ok(avisaAlMomento('2026-12-31 10:00', false, alas('2026-12-28T12:00:00Z')), 'firme: avisa');
+ok(avisaAlMomento('2026-12-28', true, alas('2026-12-28T12:00:00Z')), 'hoy sin confirmar: avisa');
+ok(!avisaAlMomento('2026-12-29', true, alas('2026-12-28T15:00:00Z')), 'mañana antes de las 14: lo lleva el aviso del día');
+ok(avisaAlMomento('2026-12-29', true, alas('2026-12-28T21:11:00Z')), 'mañana después de las 14: avisa');
+ok(avisaAlMomento('2026-12-29', true, alas('2026-12-29T01:00:00Z')), 'mañana a las 22: avisa');
+ok(!avisaAlMomento('2026-12-30', true, alas('2026-12-28T21:11:00Z')), 'pasado mañana: todavía no');
 
 console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
 process.exit(fallas ? 1 : 0);
