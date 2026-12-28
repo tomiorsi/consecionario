@@ -1094,6 +1094,103 @@ async function transcribirAudios(env, audios = []) {
 
 const IG_API = 'https://graph.instagram.com/v23.0';
 
+/* ── EL TOKEN DE INSTAGRAM SE RENUEVA SOLO (28/12/2026) ──────────
+
+   Dura 60 días y no existe uno eterno. El 20/12 se venció y el bot
+   dejó de contestar Instagram sin que nadie se enterara. Meta deja
+   canjearlo por otro de 60 días mientras siga vivo, así que se renueva
+   cada 7 días desde el reloj (`cuidarLlaves`).
+
+   DÓNDE VIVE EL RENOVADO. El Worker no puede reescribir sus propios
+   secretos, así que va a `estado.ig_llave`, pero CIFRADO (AES-GCM) con
+   una clave que sale de META_IG_APP_SECRET, que no está en la base. En
+   D1 y en los backups queda algo que solo no sirve para nada.
+
+   SI SE CARGA UN TOKEN NUEVO A MANO, GANA ESE: lo guardado lleva la
+   huella del secreto del que salió, y si no coincide se ignora. */
+const huellaDe = async (t) => [...new Uint8Array(
+  await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))]
+  .slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+const claveDeLlaves = async (env) => crypto.subtle.importKey('raw',
+  await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ig_llave|${env.META_IG_APP_SECRET}`)),
+  'AES-GCM', false, ['encrypt', 'decrypt']);
+
+const aB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
+const deB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+
+let igEnMemoria = null; // { huella, token, hasta }
+
+async function llaveDeInstagram(env) {
+  const huella = await huellaDe(env.META_IG_TOKEN);
+  if (igEnMemoria?.huella === huella && igEnMemoria.hasta > Date.now()) return igEnMemoria.token;
+  let token = env.META_IG_TOKEN;
+  try {
+    const g = (await leerEstado(env, 'ig_llave'))?.valor;
+    if (g?.huella === huella && g.cifrado && env.META_IG_APP_SECRET) {
+      token = new TextDecoder().decode(await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: deB64(g.iv) }, await claveDeLlaves(env), deB64(g.cifrado)));
+    }
+  } catch (e) { console.error('No se pudo leer el token renovado de Instagram:', e?.message ?? e); }
+  igEnMemoria = { huella, token, hasta: Date.now() + 30 * 60 * 1000 };
+  return token;
+}
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+/* CUIDA LAS DOS LLAVES QUE SE VENCEN. Corre con el reloj, pero hace algo
+   como mucho una vez por día. Lo que no puede arreglar lo avisa. */
+async function cuidarLlaves(env) {
+  const c = (await leerEstado(env, 'llaves_cuidado'))?.valor ?? {};
+  const huellaIg = env.META_IG_TOKEN ? await huellaDe(env.META_IG_TOKEN) : null;
+  const huellaMs = env.META_MESSENGER_TOKEN ? await huellaDe(env.META_MESSENGER_TOKEN) : null;
+  const cambio = c.ig !== huellaIg || c.ms !== huellaMs;
+  if (!cambio && Date.now() - (c.cuando ?? 0) < DIA_MS) return;
+  await guardarEstado(env, 'llaves_cuidado', {
+    ig: huellaIg, ms: huellaMs, cuando: Date.now(),
+    msDesde: c.ms === huellaMs ? c.msDesde ?? Date.now() : Date.now(),
+  });
+
+  if (huellaIg && env.META_IG_APP_SECRET) {
+    const g = (await leerEstado(env, 'ig_llave'))?.valor;
+    const propio = g?.huella === huellaIg;
+    if (!propio || Date.now() - g.renovado > 7 * DIA_MS) {
+      const u = new URL('https://graph.instagram.com/refresh_access_token');
+      u.searchParams.set('grant_type', 'ig_refresh_token');
+      u.searchParams.set('access_token', await llaveDeInstagram(env));
+      const r = await fetch(u);
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.access_token) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const cifrado = await crypto.subtle.encrypt({ name: 'AES-GCM', iv },
+          await claveDeLlaves(env), new TextEncoder().encode(d.access_token));
+        await guardarEstado(env, 'ig_llave', { huella: huellaIg, iv: aB64(iv), cifrado: aB64(cifrado),
+          renovado: Date.now(), vence: Date.now() + (d.expires_in ?? 0) * 1000 });
+        igEnMemoria = null;
+        console.log('Token de Instagram renovado');
+      } else {
+        /* Uno recién generado no se puede renovar hasta las 24 horas: ese
+           rechazo es normal y se reintenta mañana. Se avisa si está muerto. */
+        console.error('No se renovó el token de Instagram:', d?.error?.message ?? r.status);
+        const vivo = await fetch('https://graph.instagram.com/v23.0/me?fields=user_id',
+          { headers: { authorization: `Bearer ${await llaveDeInstagram(env)}` } });
+        if (vivo.status === 400 || vivo.status === 401) {
+          await anotarAviso(env, 'El token de Instagram no sirve más: el bot no puede contestar Instagram. Hay que generar uno nuevo en la app de Meta y cargarlo como META_IG_TOKEN.');
+        }
+      }
+    }
+  }
+
+  if (huellaMs) {
+    const r = await fbPedir(env.META_MESSENGER_TOKEN, 'META_MESSENGER_TOKEN', '/me?fields=id');
+    if (!r.ok && LLAVE_VENCIDA.includes(r.dato?.error?.code)) {
+      await anotarAviso(env, 'El token de Messenger (META_MESSENGER_TOKEN) no sirve más: hay que generar uno nuevo en la app de Meta.');
+    } else if (c.ms === huellaMs && Date.now() - (c.msDesde ?? Date.now()) > 80 * DIA_MS) {
+      await anotarAviso(env, 'El token de Messenger está por cumplir 90 días: conviene generar uno nuevo en la app de Meta (META_MESSENGER_TOKEN).');
+    }
+  }
+}
+
 async function igLlamar(env, camino, opciones = {}) {
   if (!env.META_IG_TOKEN) throw new Error('Falta cargar META_IG_TOKEN');
 
@@ -1104,7 +1201,7 @@ async function igLlamar(env, camino, opciones = {}) {
   const r = await fetch(url, {
     ...opciones,
     headers: {
-      authorization: `Bearer ${env.META_IG_TOKEN}`,
+      authorization: `Bearer ${await llaveDeInstagram(env)}`,
       ...(opciones.body ? { 'content-type': 'application/json' } : {}),
       ...opciones.headers,
     },
@@ -7211,6 +7308,10 @@ export default {
        mirar el log (ver /api/admin/reloj). */
     await guardarEstado(env, 'reloj', { cuando: new Date().toISOString(), hora, minuto: minutoDelReloj })
       .catch(() => {});
+
+    /* LOS TOKENS QUE SE VENCEN: una vez por día, antes de usarlos. */
+    try { await cuidarLlaves(env); }
+    catch (e) { console.error('No se pudieron cuidar los tokens:', e?.message ?? e); }
 
     /* INSTAGRAM, A LA HORA (16/12): historias y reels de prueba. Va antes
        que lo que tarda, para que el de las 7 salga a las 7. */
