@@ -1,6 +1,6 @@
 /* Los speeches fijos de Maxi (26/12): cuándo salen y que ningún filtro los cambie. */
 import assert from 'node:assert/strict';
-import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO } from '../src/speeches.js';
+import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO, textosDeTransferencia, TRANSFERENCIA_APARTE, ponerTransferencia } from '../src/speeches.js';
 import { limpiarIA } from '../src/filtro-ia.js';
 
 const SITIO = 'https://www.mannaselected.com.ar';
@@ -53,4 +53,18 @@ assert.deepEqual(autosDeLosLinks([`${SITIO}/auto/bmw-320i-2005-17`, 'nada']), [1
 assert.ok(nombraAuto('Qué bueno que te interesó el Lexus.', autos[2]));
 assert.ok(nombraAuto('El Mercedes-Benz E 250 Avantgarde', autos[1]));
 assert.ok(!nombraAuto('Está en excelente estado', autos[2]));
+/* La transferencia (28/12): la cuenta sale bien, ningún filtro la cambia y el código nunca llega al cliente. */
+const transferencia = textosDeTransferencia({ precio: 18900, moneda: 'USD' });
+assert.ok(transferencia[0].startsWith('Sobre USD 18.900, el 8% da alrededor de USD 1.512. '), transferencia[0]);
+for (const t of [...transferencia, TRANSFERENCIA_APARTE]) {
+  assert.equal(limpiarIA(t), t, 'el filtro no la cambia');
+  assert.ok(!/posnet|tarjeta|[:¿¡]/.test(t), t);
+}
+assert.equal(ponerTransferencia(['Hola, cómo estás?'], autos[0]), null);
+assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA]'], { precio: 18900 }), transferencia);
+assert.deepEqual(ponerTransferencia(['Sí, qué auto tenés?', '[transferencia]'], { precio: 18900 }), ['Sí, qué auto tenés?', ...transferencia]);
+assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_APARTE]'], null), [TRANSFERENCIA_APARTE]);
+assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA]'], null), ['Qué auto estás buscando?']);
+/* Preguntar por la transferencia no dispara el speech de presentación. */
+assert.equal(pedir([saludo, dice('Cuánto sale la transferencia del 320i?')]), null);
 console.log('speeches OK');

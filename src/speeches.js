@@ -168,3 +168,38 @@ export function nombraAuto(texto, a) {
   const t = String(texto ?? '').toLowerCase();
   return claves.some((c) => new RegExp(`(^|[^a-z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(t));
 }
+
+/* LA TRANSFERENCIA, COMO LA EXPLICÓ MAXI (28/12, con la captura y los audios): la estimación
+   del 8% sobre el precio del auto y cómo es el retiro, sin nada de posnet. La otra opción sólo
+   si se queja. La IA pone el código y los textos salen de acá: no cambia una palabra ni le erra
+   a la cuenta. */
+const MARCA_DE_TRANSFERENCIA = /\[\s*TRANSFERENCIA(_APARTE)?\s*\]/i;
+
+export function textosDeTransferencia(auto) {
+  const moneda = auto.moneda || 'USD';
+  const gasto = Math.round(Number(auto.precio) * 0.08);
+  return [
+    `Sobre ${moneda} ${conPuntos(auto.precio)}, el 8% da alrededor de ${moneda} ${conPuntos(gasto)}. `
+      + 'Es una estimación, porque varía según el auto y dónde lo radiques, y el monto exacto te lo pasamos en el salón.',
+    'El mismo día que abonás la transferencia y firmás el 08 ante escribano, te lo llevás asegurado y podés manejarlo '
+      + 'desde ese momento, con la autorización de manejo y la constancia de la cédula en trámite. En una semana más o menos '
+      + 'llega el título a tu nombre y la cédula se carga sola en Mi Argentina. El auto se entrega sin deudas, ni multas ni patentes.',
+  ];
+}
+
+export const TRANSFERENCIA_APARTE = 'Si preferís, hay otra opción. El día que dejás pago el auto retirás la carpeta, '
+  + 'hacés la transferencia a tu nombre y después venís a retirar el auto.';
+
+/* Cambia el código por los textos. Devuelve null si no hay código. */
+export function ponerTransferencia(partes, auto) {
+  if (!partes.some((t) => MARCA_DE_TRANSFERENCIA.test(t))) return null;
+  const salida = [];
+  for (const t of partes) {
+    const marca = t.match(MARCA_DE_TRANSFERENCIA);
+    if (!marca) salida.push(t);
+    else if (marca[1]) salida.push(TRANSFERENCIA_APARTE);
+    else if (auto?.precio) salida.push(...textosDeTransferencia(auto));
+    else salida.push('Qué auto estás buscando?');
+  }
+  return salida;
+}
