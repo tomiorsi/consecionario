@@ -21,7 +21,7 @@
    sube. Ver `achicar()` en el panel. */
 
 import { limpiarIA } from './filtro-ia.js';
-import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto } from './speeches.js';
+import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto, ponerTransferencia } from './speeches.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { PLANTILLAS, comoLasPideMeta, textoDe, IDIOMA } from './plantillas.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -2918,6 +2918,13 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     linkDe: (a) => SITIO + enlaceDe(a),
   });
   if (speech) partes.splice(0, partes.length, ...speech.partes);
+
+  /* LA TRANSFERENCIA SALE CON LOS TEXTOS DE MAXI (28/12), con la cuenta sobre el precio
+     del auto del que se habla. */
+  const conTransferencia = ponerTransferencia(partes, (autos ?? []).find((a) => a.id === dato.ficha_de)
+    ?? autoDeLaCharla(autos, desdeNuevo ? todosPrivados.filter((m) => msUtc(m.creado) >= desdeNuevo) : todosPrivados, anuncio)
+    ?? (autos ?? []).find((a) => origenSabido?.tipo === 'auto' && a.id === origenSabido.auto) ?? null);
+  if (conTransferencia) partes.splice(0, partes.length, ...conTransferencia);
 
   return {
     partes,
@@ -6742,7 +6749,7 @@ const TOPE_GRACIAS_POR_DIA = 40;
 function textoPublicoSeguro(t) {
   const x = String(t ?? '').trim().replace(/^[¿¡]+/, '').replace(/\s[¿¡]/g, ' ');
   if (!x || x.length > 600) return null;
-  if (/https?:|www\.|\bUSD\b|US\$|\$\s?\d|\d{2}[.,]?\d{3}/i.test(x)) return null;
+  if (/\[|https?:|www\.|\bUSD\b|US\$|\$\s?\d|\d{2}[.,]?\d{3}/i.test(x)) return null;
   return x;
 }
 
