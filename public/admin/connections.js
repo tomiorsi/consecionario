@@ -219,7 +219,7 @@
   const filaComentario = (c, esRespuesta) => {
     const caja = el('div', { className: 'comentario' + (esRespuesta ? ' respuesta' : '') });
     caja.append(el('div', {}, [
-      el('span', { className: 'quien', textContent: '@' + (c.username || 'user') }),
+      el('span', { className: 'quien', textContent: '@' + (c.username || c.from?.username || 'user') }),
       el('span', { className: 'etiqueta', textContent: hora(c.timestamp) }),
       c.hidden ? el('span', { className: 'etiqueta oculto', textContent: 'Hidden' }) : null,
     ]));

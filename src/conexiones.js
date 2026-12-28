@@ -103,8 +103,14 @@ export async function rutasConexiones(peticion, env, ruta, metodo, a) {
   if (ruta === '/api/admin/conexiones/comentarios' && metodo === 'GET') {
     const media = soloDigitos(q.get('media'));
     if (!media) return error('Falta la publicación');
-    return deMeta(async () => (await igLlamar(env,
-      `/${media}/comments?fields=id,text,username,timestamp,hidden,replies{id,text,username,timestamp,hidden}&limit=25`))?.data ?? []);
+    return deMeta(async () => {
+      const d = (await igLlamar(env,
+        `/${media}/comments?fields=id,text,username,timestamp,hidden,from,replies{id,text,username,from,timestamp,hidden}&limit=25`))?.data ?? [];
+      /* Meta devuelve cada respuesta DOS veces: colgada de su comentario y
+         suelta en la lista. Se deja sólo la colgada. */
+      const colgadas = new Set(d.flatMap((c) => (c.replies?.data ?? []).map((r) => r.id)));
+      return d.filter((c) => !colgadas.has(c.id));
+    });
   }
 
   if (ruta === '/api/admin/conexiones/comentar' && metodo === 'POST') {
