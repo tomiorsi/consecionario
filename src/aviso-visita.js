@@ -93,3 +93,13 @@ export function sinPromesas(partes) {
     .filter(Boolean);
   return quedan.every((t) => SOLO_SALUDO.test(t)) ? [] : quedan;
 }
+
+/* CUÁNDO EL AVISO SALE EN EL MOMENTO: visita firme, de hoy, o de mañana anotada cuando
+   el aviso del día anterior (14 h de Buenos Aires) ya salió. */
+export function avisaAlMomento(visita, aConfirmar, ahora = Date.now()) {
+  const enBsAs = (ms) => new Date(ms - 3 * 3600 * 1000);
+  const dia = (ms) => enBsAs(ms).toISOString().slice(0, 10);
+  const cuando = String(visita).slice(0, 10);
+  return !aConfirmar || cuando === dia(ahora)
+    || (cuando === dia(ahora + 24 * 3600 * 1000) && enBsAs(ahora).getUTCHours() >= 14);
+}

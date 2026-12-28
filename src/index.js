@@ -34,7 +34,7 @@ import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
-import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas } from './aviso-visita.js';
+import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4805,11 +4805,13 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
     (aConfirmar ? `\n\n${visita.slice(0, 10) === diaDeBsAs() ? 'QUIERE VENIR HOY: no le contesté nada y el chat queda para el equipo. Escribile vos.' : 'No lo cerró del todo: confirmásela vos.'} Queda en amarillo y no le sale la confirmación de las 17 del día anterior.`
       : `\n\nSe la confirmé yo. Ponelo en Visita posible.`));
   /* POR WHATSAPP, COMO EN MANNA MOTORS (Maxi, 28/12: "quiero hacer lo mismo en
-     Manna Selected"). Sale cuando la visita queda firme o cuando dice que viene
-     hoy. Cambia el "por WhatsApp no" del 24/11 sólo para las visitas. */
-  if (!aConfirmar || visita.slice(0, 10) === diaDeBsAs()) {
+     Manna Selected"). Sale cuando la visita queda firme, cuando dice que viene hoy, o
+     si es para mañana y el aviso de las 14 ya salió. Cambia el "por WhatsApp no" del
+     24/11 sólo para las visitas. */
+  if (avisaAlMomento(visita, aConfirmar)) {
     await avisarVisitaPorWhatsapp(env, chat, nueva,
-      { nombre, nota: sinContestar ? 'El bot no le contestó, escribile vos' : null }).catch((e) => anotarAviso(env,
+      { nombre, nota: sinContestar ? 'El bot no le contestó, escribile vos' : null,
+        neutra: aConfirmar && visita.slice(0, 10) !== diaDeBsAs() }).catch((e) => anotarAviso(env,
       `No pude mandarte por WhatsApp el aviso de la visita: ${String(e?.message ?? e).slice(0, 150)}`));
   }
 }
