@@ -137,3 +137,28 @@ https://www.mannaselected.com.ar/api/admin/facebook/suscribir?activar=1
 
 Tiene que contestar `"llegan_los_comentarios": true`. Sin `?activar=1` sólo
 dice cómo está, sin tocar nada.
+
+## Reenvío del 28/12/2026 (en revisión)
+
+Se volvió a pedir lo rechazado el 11/11, esta vez con un video por permiso. Meta lo muestra como "Revisión en curso" (plazo habitual: hasta 20 días). Una vez enviada no se puede editar ni cancelar.
+
+**Qué se pidió:** `pages_messaging`, `pages_show_list`, `instagram_business_manage_messages`, `instagram_business_manage_comments`. `pages_manage_metadata` no entró: el botón de agregarlo a la revisión no lo tomó. Si Meta lo reclama, se pide aparte con el mismo video de la página.
+
+**Por qué rechazaron la vez anterior, y qué se cambió:**
+
+- Se había usado el mismo video de 22 segundos para todo, con pantallas quietas. Ahora hay un video por permiso, con la pantalla en inglés, un cartel en cada paso, la llamada real a Meta con su resultado a la vista y, al final, el resultado en la app nativa (Instagram o la bandeja de la página).
+- Para grabar eso se armó la pantalla `/admin/connections` (`public/admin/connections/`, `src/conexiones.js`). Sirve también para probar a mano que cada conexión anda.
+- En comentarios pedían "agregar, editar y borrar". La API de Instagram no deja editar el texto de un comentario: lo único que cambia uno ya hecho es ocultarlo o mostrarlo. Se mostró eso y se explicó en el texto.
+- Se aclaró en cada permiso que la app es servidor a servidor (token de usuario del sistema, sin inicio de sesión con Facebook), que es lo que Meta pedía decir en `pages_show_list`.
+- No se dieron credenciales del panel (tiene datos de clientes, Ley 25.326). En cambio se le dice al revisor cómo probar desde afuera: escribir a `m.me/1292696420590917`, escribir por privado a @mannaselected, o comentar "precio?" en el reel `DhDuALVS61c`.
+
+**Videos y cómo rehacerlos:** carpeta `revision-meta/` (no está en el repo): los tres `.mp4` y `armar-videos.py`, que los arma a partir de capturas de pantalla con el cartel amarillo y los otros clientes tapados.
+
+**Tratamiento de datos — se corrigió.** Meta tenía guardado de la vez anterior un solo encargado, "Tomas Orsi", con categoría "Análisis y mediciones", y un solo proceso tildado para pedidos de autoridades. Eso no coincidía con `/privacidad/` ni con `CLAUDE.md`. Quedó así:
+
+- Encargados: **Cloudflare, Inc.** (servicios de TI; Estados Unidos y Argentina) y **Anthropic, PBC** (servicios de TI; Estados Unidos).
+- Responsable: "Manna Motors", Argentina (se dejó como estaba; si la razón social de AFIP es otra, corregirlo en el próximo envío).
+- Pedidos de seguridad nacional en 12 meses: no.
+- Procesos: los cuatro de `docs/solicitudes-de-autoridades.md` (revisar legalidad, impugnar, entregar lo mínimo, dejar registro).
+
+**Si vuelven a rechazar:** leer la nota del revisor permiso por permiso, regrabar sólo ese video desde `/admin/connections` y reenviar con "Volver a solicitar". No tocar `window.__d` en la consola de la página de Meta: rompe el formulario y no guarda.
