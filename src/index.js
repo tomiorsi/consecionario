@@ -4100,6 +4100,18 @@ async function anotarEstadosDeEnvio(env, aviso) {
   }
 }
 
+/* LO QUE VA A MAXI: si escribió en las últimas 23 h sale como texto común (gratis, y no
+   lo frena un problema de pago de la cuenta); si no, como plantilla. */
+async function mandarAlDueno(env, jefe, plantilla, valores) {
+  const texto = textoDe(plantilla, valores);
+  const suyo = await env.DB.prepare(
+    `SELECT creado FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
+      ORDER BY creado DESC LIMIT 1`).bind(jefe.id).first();
+  const abierta = Boolean(suyo) && Date.now() - msUtc(suyo.creado) < 23 * HORAS;
+  const id = abierta ? await mandarUno(env, jefe, texto) : await mandarPlantilla(env, jefe, plantilla, valores);
+  return { id, texto };
+}
+
 async function escribirleAlJefe(env, texto, { respuesta = false } = {}) {
   if (!respuesta) return anotarAviso(env, texto);
   const jefe = await chatDelJefe(env);
@@ -4181,26 +4193,7 @@ async function avisarConsultaPorWhatsapp(env, chat, pregunta, auto) {
   const jefe = await chatDelJefe(env);
   if (!jefe || chat.id === jefe.id || chat.id === COLO_CHAT) return null;
   const partes = partesDeLaConsulta({ chat, pregunta, auto });
-  const texto = textoDe(PLANTILLA_CONSULTA, partes);
-  let id;
-  try { id = await mandarPlantilla(env, jefe, PLANTILLA_CONSULTA, partes); }
-  catch (e) {
-    /* Mientras Meta la revisa: el mismo texto si él escribió hace menos de 23 h; si no,
-       la plantilla genérica que ya está aprobada. */
-    console.error('Aviso de consulta:', e?.message ?? e);
-    const suyo = await env.DB.prepare(
-      `SELECT creado FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'
-        ORDER BY creado DESC LIMIT 1`).bind(jefe.id).first();
-    if (suyo && Date.now() - msUtc(suyo.creado) < 23 * HORAS) id = await mandarUno(env, jefe, texto);
-    else {
-      const tema = `un cliente para atender, ${partes[0]} (${partes[1]}), con una consulta que la IA no sabe, ${partes[2]}`;
-      const otro = await mandarPlantilla(env, jefe, 'pendientes_para_maxi', [tema]);
-      await guardarSaliente(env, jefe.id,
-        `Hola Maxi! Tenés novedades del negocio: ${tema}. Respondé este mensaje y te mando el detalle completo.`, 'ia', otro);
-      /* Este no es el aviso: un "dale" contestándolo no le puede salir al cliente. */
-      return null;
-    }
-  }
+  const { id, texto } = await mandarAlDueno(env, jefe, PLANTILLA_CONSULTA, partes);
   await guardarSaliente(env, jefe.id, texto, 'ia', id);
   return id;
 }
@@ -4853,7 +4846,7 @@ async function avisarVisitaPorWhatsapp(env, chat, v, { nombre = null, nota = nul
   let fallo = null;
   for (const { plantilla, valores } of intentosDelAviso(partes, neutra)) {
     let id;
-    try { id = await mandarPlantilla(env, jefe, plantilla, valores); }
+    try { ({ id } = await mandarAlDueno(env, jefe, plantilla, valores)); }
     catch (e) { fallo = e; console.error('Aviso de visita,', plantilla, e?.message ?? e); continue; }
     await guardarSaliente(env, jefe.id, textoDe(plantilla, valores), 'ia', id);
     return;
@@ -8413,7 +8406,7 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     const partes = ['Carlos (PRUEBA)', '+5491100000000',
       'Es una prueba, no es un cliente. Cuándo le cambiaron los amortiguadores?', 'BMW 325i Coupé 2011'];
     let id;
-    try { id = await mandarPlantilla(env, jefe, PLANTILLA_CONSULTA, partes); }
+    try { ({ id } = await mandarAlDueno(env, jefe, PLANTILLA_CONSULTA, partes)); }
     catch (e) { return error(String(e?.message ?? e).slice(0, 300), 502); }
     await guardarSaliente(env, jefe.id, textoDe(PLANTILLA_CONSULTA, partes), 'ia', id);
     const consultas = (await leerEstado(env, 'consultas'))?.valor ?? [];
