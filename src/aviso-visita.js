@@ -22,7 +22,7 @@ export function cuandoViene(visita, hoy) {
 
 /* Las cinco variables de la plantilla, en orden: quién, contacto, cuándo,
    qué auto viene a ver y el detalle de la charla. */
-export function partesDelAviso({ chat, nombre = null, visita, hoy, auto = null, detalle = null }) {
+function quienYContacto(chat, nombre = null) {
   const suyo = limpio(nombre || (chat.nombre === '-' ? '' : chat.nombre), 60, '');
   let quien = suyo || 'un cliente';
   let contacto = `+${String(chat.externo_id ?? '').replace(/\D/g, '')}`;
@@ -33,6 +33,11 @@ export function partesDelAviso({ chat, nombre = null, visita, hoy, auto = null, 
   } else if (chat.canal === 'messenger') {
     contacto = 'Facebook Messenger';
   }
+  return [quien, contacto];
+}
+
+export function partesDelAviso({ chat, nombre = null, visita, hoy, auto = null, detalle = null }) {
+  const [quien, contacto] = quienYContacto(chat, nombre);
   return [quien, contacto, cuandoViene(visita, hoy), limpio(auto, 80, 'auto'),
     limpio(detalle, 500, '').replace(/[.\s]+$/, '') || 'sin más datos'];
 }
@@ -67,4 +72,24 @@ export function conDiferencia(detalle, usd, nuestros) {
   if (!dicho) return base;
   const monto = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return [base, `Le pasamos: pone USD ${monto} de diferencia`].filter(Boolean).join('. ');
+}
+
+/* LO QUE EL BOT NO SABE (Maxi, 28/12: "no le digas nada al cliente... me mandás un
+   WhatsApp a mí", con el formato de Manna Motors). */
+export const PLANTILLA_CONSULTA = 'consulta_equipo';
+
+export function partesDeLaConsulta({ chat, pregunta, auto = null }) {
+  const [quien, contacto] = quienYContacto(chat);
+  return [quien, contacto, limpio(String(pregunta ?? '').replace(/"/g, "'"), 500, 'una consulta'),
+    limpio(auto, 80, 'auto que consultó')];
+}
+
+/* Cuando no sabe algo, ni promete averiguarlo ni rellena con un saludo. */
+const PROMESA = /\b(te (lo |la )?(confirmo|averiguo|chequeo|consulto|aviso)|(lo|la) (consulto|averiguo|chequeo|pregunto|confirmo|verifico)|ya te (digo|confirmo)|d[eé]jame (que )?(lo |la )?(averig|consult|cheque|pregunt|confirm|verific)\w*)/i;
+const SOLO_SALUDO = /^\s*(hola|buenas|buen d[ií]a)( \p{L}+){0,2}[\s,!]*(c[oó]mo (est[aá]s|and[aá]s|va)|qu[eé] tal)?[\s,.!?]*$/iu;
+
+export function sinPromesas(partes) {
+  const quedan = partes.map((t) => String(t).split(/(?<=[.!?])\s+/).filter((o) => !PROMESA.test(o)).join(' ').trim())
+    .filter(Boolean);
+  return quedan.every((t) => SOLO_SALUDO.test(t)) ? [] : quedan;
 }

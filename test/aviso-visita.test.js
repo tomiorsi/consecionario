@@ -1,7 +1,7 @@
 /* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
    Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
    `node test/aviso-visita.test.js`. Los datos son inventados. */
-import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso } from '../src/aviso-visita.js';
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas } from '../src/aviso-visita.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let fallas = 0, total = 0;
@@ -49,6 +49,22 @@ ok(dicho.includes('sin confirmar') && !dicho.includes('confirmó que viene'), 'n
 const p = PLANTILLAS.find((x) => x.nombre === PLANTILLA_AVISO);
 ok(p && p.categoria === 'UTILITY' && p.ejemplo.length === 5, 'plantilla con sus cinco ejemplos');
 ok(p && !/^\{\{|\}\}$/.test(p.texto), 'Meta no deja empezar ni terminar en variable');
+
+/* La consulta que no sabe, como en Motors. */
+const consulta = partesDeLaConsulta({ chat: wa, pregunta: 'Tiene techo?\nLo "mira" mucho', auto: 'Toyota Corolla 2015' });
+igual(textoDe(PLANTILLA_CONSULTA, consulta),
+  'Hola, hay un cliente para atender: Ana (contacto: +5491100000000) necesita a alguien del equipo por esto: '
+  + 'tiene una consulta que la IA no sabe: "Tiene techo? Lo \'mira\' mucho". Respondé a este mensaje (deslizándolo) con la respuesta '
+  + 'y se la paso yo. Es por el Toyota Corolla 2015. Escribile por WhatsApp o desde el panel.', 'aviso de consulta');
+igual(partesDeLaConsulta({ chat: wa, pregunta: '' }).slice(2), ['una consulta', 'auto que consultó'], 'sin datos');
+ok(!/^\{\{|\}\}$/.test(PLANTILLAS.find((x) => x.nombre === PLANTILLA_CONSULTA).texto), 'no empieza ni termina en variable');
+
+/* Cuando no sabe, ni lo promete ni rellena. */
+igual(sinPromesas(['Hola, cómo estás?', 'Ya te confirmo.']), [], 'saludo y promesa: nada');
+igual(sinPromesas(['Lo consulto y te aviso.']), [], 'promesa sola');
+igual(sinPromesas(['Hola Ana, cómo estás?']), [], 'saludo solo');
+igual(sinPromesas(['Está en USD 16.500.', 'Lo del techo lo consulto.']), ['Está en USD 16.500.'], 'queda el precio');
+igual(sinPromesas(['Sí, tiene Bluetooth.']), ['Sí, tiene Bluetooth.'], 'una respuesta corta no es un saludo');
 
 console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
 process.exit(fallas ? 1 : 0);

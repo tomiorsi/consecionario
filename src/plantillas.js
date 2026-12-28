@@ -59,6 +59,15 @@ export const PLANTILLAS = [
     ejemplo: ['jueves 12/11 16:00 h', 'Martín Pérez', 'BMW 330i, permuta con su auto', 'Viene desde Mar del Plata'],
   },
   {
+    nombre: 'consulta_equipo',
+    categoria: 'UTILITY',
+    porque: 'Aviso interno al equipo de una consulta de un cliente que necesita que conteste una persona.',
+    texto: 'Hola, hay un cliente para atender: {{1}} (contacto: {{2}}) necesita a alguien del equipo por esto: '
+         + 'tiene una consulta que la IA no sabe: "{{3}}". Respondé a este mensaje (deslizándolo) con la respuesta '
+         + 'y se la paso yo. Es por el {{4}}. Escribile por WhatsApp o desde el panel.',
+    ejemplo: ['Carlos', '+5491100000000', 'Pregunta si el auto tiene techo solar. Tiene?', 'BMW 325i Coupé 2011'],
+  },
+  {
     nombre: 'aviso_visita_equipo',
     categoria: 'UTILITY',
     porque: 'Aviso interno al equipo de que un cliente confirmó que viene, como en Manna Motors.',
