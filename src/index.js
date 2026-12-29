@@ -21,7 +21,7 @@
    sube. Ver `achicar()` en el panel. */
 
 import { limpiarIA } from './filtro-ia.js';
-import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto, ponerTransferencia } from './speeches.js';
+import { speechFijo, LISTAS_DEL_AUTO, autosDeLosLinks, nombraAuto, ponerTransferencia, holaSolo, nombreParaSaludar } from './speeches.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { PLANTILLAS, comoLasPideMeta, textoDe, IDIOMA } from './plantillas.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -2929,9 +2929,22 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
   const conTransferencia = ponerTransferencia(partes, autoHablado);
   if (conTransferencia) partes.splice(0, partes.length, ...conTransferencia);
 
+  /* UN HOLA SOLO SALE CON LA FRASE DE MAXI (29/12, ver `holaSolo`). En Instagram un chat viejo
+     puede tener guardado sólo el usuario: ahí el nombre se le pide al perfil. */
+  const datosDelHola = {
+    canal: chat.canal, mensajes: todosPrivados, nombre: chat.nombre, conOrigen: Boolean(origenSabido || anuncio),
+    anuncioVisto: Math.max(Date.parse(anuncio?.visto ?? '') || 0, desdeNuevo ?? 0),
+  };
+  let hola = esComentario || speech ? null : holaSolo(datosDelHola);
+  if (hola && chat.canal === 'instagram' && chat.externo_id && !nombreParaSaludar(chat.nombre)) {
+    const perfil = await igLlamar(env, `/${encodeURIComponent(chat.externo_id)}?fields=name`).catch(() => null);
+    hola = holaSolo({ ...datosDelHola, nombre: perfil?.name });
+  }
+  if (hola) partes.splice(0, partes.length, hola);
+
   /* SI NO SABE, NO DICE NADA (Maxi, 28/12): ni "lo consulto" ni relleno. Lo que sí
      sabe de ese mismo mensaje sale igual; el speech de presentación también. */
-  const dudas = !esComentario && !speech && Boolean(String(dato.no_supo ?? '').trim());
+  const dudas = !esComentario && !speech && !hola && Boolean(String(dato.no_supo ?? '').trim());
   if (dudas) partes.splice(0, partes.length, ...(dato.responder === false ? [] : sinPromesas(partes)));
   const callado = !partes.length;
 
@@ -2942,12 +2955,12 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     /* TRES MENSAJES COMO MUCHO, CONTANDO EL LINK (Maxi, 5/11). El primer
        contacto es el único que puede llevar uno más: es el saludo. */
     /* En Instagram y Messenger la frase y el link son dos mensajes. */
-    autoId: speech || ((sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2))) && !pideFotos) ? null : auto?.id ?? null,
+    autoId: speech || hola || ((sinLink || (yaHablo && partes.length >= (enWhatsapp ? 3 : 2))) && !pideFotos) ? null : auto?.id ?? null,
     derivar: dato.pasar_a_persona ? String(dato.pasar_a_persona).slice(0, 200) : null,
     /* A un privado se le contesta siempre; a un comentario, si el bot
        decide que hay algo concreto que contestar. */
     responder: callado ? false : esComentario ? dato.responder === true
-      : dato.responder !== false || (!dato.pasar_a_persona && mandoAlgoConcreto(todosPrivados) && !juntandoFotos(todosPrivados)),
+      : Boolean(hola) || dato.responder !== false || (!dato.pasar_a_persona && mandoAlgoConcreto(todosPrivados) && !juntandoFotos(todosPrivados)),
     megusta: esComentario && dato.megusta === true,
     /* LA RESPUESTA PÚBLICA (Maxi, 26/11): sólo en comentarios y sin privado. */
     respuestaPublica: esComentario && dato.responder !== true ? textoPublicoSeguro(dato.respuesta_publica) : null,
@@ -2957,7 +2970,7 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
        sólo si es una posible visita. La regla de abajo ya no fuerza el mapa a
        cualquiera: lo fuerza si hay visita en juego o si ya le dijimos Barracas y
        vuelve a pedir la dirección. */
-    ubicacion: !speech && (dato.ubicacion === true || (!esComentario
+    ubicacion: !speech && !hola && (dato.ubicacion === true || (!esComentario
       && /(d[oó]nde (est[aá]n|est[aá]s|quedan|queda|son|sos|es|los encuentro)|ubicaci[oó]n|direcci[oó]n|c[oó]mo llego)/i.test(String(ultimo?.texto ?? ''))
       && (Boolean(dato.visita) || todosPrivados.some((m) => m.direccion === 'saliente' && /Barracas, CABA/i.test(m.texto ?? ''))))),
     /* Que siga por WhatsApp sin pasarlo a una persona: la Ranger, que se
@@ -2968,9 +2981,9 @@ async function pensarRespuesta(env, conversacionId, { automatico = false, deNoch
     resumenParaTasar: dato.resumen_para_tasar ? String(dato.resumen_para_tasar).slice(0, 300) : null,
     intencionCompra: dato.intencion_compra ? String(dato.intencion_compra).slice(0, 200) : null,
     listoParaCotizar: dato.listo_para_cotizar === true && ['permuta', 'consignacion'].includes(dato.para_tasar),
-    noSupo: typeof dato.no_supo === 'string' && dato.no_supo.trim() ? dato.no_supo.trim().slice(0, 200) : null,
+    noSupo: !hola && typeof dato.no_supo === 'string' && dato.no_supo.trim() ? dato.no_supo.trim().slice(0, 200) : null,
     autoHablado: autoHablado ? [autoHablado.marca, autoHablado.modelo, autoHablado.anio].filter(Boolean).join(' ') : null,
-    consulta: dato.consulta_a_maxi ? String(dato.consulta_a_maxi).slice(0, 400) : null,
+    consulta: !hola && dato.consulta_a_maxi ? String(dato.consulta_a_maxi).slice(0, 400) : null,
     visita: esComentario ? null : /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(dato.visita ?? '') ? dato.visita
       : visitaDeRespaldo(partes.join(' ')),
     /* SI EL BOT CERRÓ UN DÍA Y NO LO ANOTÓ (9/12: "quedamos mañana entonces" y no
