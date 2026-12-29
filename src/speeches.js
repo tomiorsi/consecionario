@@ -98,6 +98,46 @@ const PIDE_INFO = /\b(info|informacion|datos|detalles|precio|cuanto (sale|vale|c
 const OTRA_COSA = /permut|financ|cuota|cheque|credito|tarjeta|efectivo|\btengo\b|\bentreg|consign|\bvend|\bvisit|pasar a ver|ir a ver|donde|ubicaci|direcci|\bkm\b|kilometr|service|consumo|color|duen|papel|patente|transferen|garanti|bateri|foto|video|llam|disponible|reserv|\bmi (auto|vehiculo|usado)\b/;
 const SOLO_SALUDO = /^[\s,.!?]*(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches)([\s,.!?]*(como estas|como va|que tal|buen dia|buenas tardes|buenas noches))*[\s,.!?]*$/;
 
+/* UN HOLA SOLO (Maxi, 29/12: "cuando un cliente pone hola, no sabemos a qué viene. Puede preguntar
+   dirección, puede preguntar cualquier cosa. Entonces, hola, en qué te puedo ayudar, Tomás? Si no
+   dice más nada. Idéntico a WhatsApp"). Sale tal cual y no se le pregunta por ningún auto. */
+const UN_SALUDO = '(?:h?ol[ai]+s?|buenas(?: tardes| noches)?|buen(?:os)? dias?)';
+const HOLA_SOLO = new RegExp(`^[\\s,.!?¡¿]*${UN_SALUDO}(?:[\\s,.!?¡¿]*(?:${UN_SALUDO}|como (?:estas|estan|andas|andan|va|te va|les va)|que tal|que onda|todo bien))*[\\s,.!?¡¿]*$`);
+const enMs = (creado) => Date.parse(`${String(creado ?? '').replace(' ', 'T')}Z`) || 0;
+const diaDeAca = (ms) => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10);
+
+/* El nombre va sólo si el perfil parece de una persona (Maxi, 24/11: "por decirle catainaki a Jorge
+   lo perdí"): ni usuario de Instagram ni empresa. "Tomi • Viajar solo" es Tomi. */
+export function nombreParaSaludar(nombre) {
+  const antes = String(nombre ?? '').normalize('NFKC').split(/[•·|]/)[0];
+  if (/[\d_.@]/.test(antes)) return '';
+  const palabras = antes.replace(/[^\p{L}\s'-]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!palabras.length || palabras.length > 3) return '';
+  if (!palabras.every((p) => /^\p{Lu}[\p{L}'-]*$/u.test(p))) return '';
+  if (palabras.slice(1).some((p) => /^(de|del|la|las|los|lo|y|el|que|en|con|para)$/i.test(p))) return '';
+  const n = palabras[0];
+  if (!/^\p{L}{2,15}$/u.test(n) || (n.length === 2 && n === n.toUpperCase())) return '';
+  return n[0].toUpperCase() + n.slice(1).toLowerCase();
+}
+
+/* La frase, o null si tiene que contestar la IA. No va si ya se sabe a qué viene (llegó recién por
+   un anuncio, una historia o una publicación) ni si hoy ya le escribimos. */
+export function holaSolo({ canal, mensajes = [], nombre = null, conOrigen = false, anuncioVisto = 0 }) {
+  if (!['whatsapp', 'instagram', 'messenger'].includes(canal)) return null;
+  const esNuestro = (m) => m.direccion === 'saliente' && !SALUDO_DE_LA_APP.test(m.texto ?? '');
+  const rafaga = mensajes.slice(mensajes.map(esNuestro).lastIndexOf(true) + 1).filter((m) => m.direccion === 'entrante');
+  if (!rafaga.length || rafaga.some((m) => (m.tipo && m.tipo !== 'texto') || m.media_id)) return null;
+  const dicho = plano(rafaga.map((m) => m.texto ?? '').join(' ')).replace(/[^a-z0-9\s,.!?¡¿]/g, ' ');
+  if (!HOLA_SOLO.test(dicho)) return null;
+  const nuestros = mensajes.filter(esNuestro);
+  if (conOrigen && !nuestros.length) return null;
+  const llego = enMs(rafaga[0].creado);
+  if (anuncioVisto && llego && anuncioVisto >= llego - 60_000) return null;
+  if (llego && nuestros.some((m) => diaDeAca(enMs(m.creado)) === diaDeAca(llego))) return null;
+  const n = nombreParaSaludar(nombre);
+  return `Hola, en qué te puedo ayudar${n ? `, ${n}` : ''}?`;
+}
+
 const conPuntos = (n) => String(n ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 /* El speech que corresponde, o null si tiene que contestar la IA. Sale sólo en el primer contacto

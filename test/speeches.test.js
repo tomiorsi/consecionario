@@ -1,6 +1,6 @@
 /* Los speeches fijos de Maxi (26/12): cuándo salen y que ningún filtro los cambie. */
 import assert from 'node:assert/strict';
-import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO, textosDeTransferencia, TRANSFERENCIA_APARTE, TRANSFERENCIA_PAGO, ponerTransferencia } from '../src/speeches.js';
+import { speechFijo, SPEECHES, autosDeLosLinks, nombraAuto, LISTAS_DEL_AUTO, textosDeTransferencia, TRANSFERENCIA_APARTE, TRANSFERENCIA_PAGO, ponerTransferencia, holaSolo, nombreParaSaludar } from '../src/speeches.js';
 import { limpiarIA } from '../src/filtro-ia.js';
 
 const SITIO = 'https://www.mannaselected.com.ar';
@@ -72,4 +72,24 @@ assert.equal(limpiarIA(TRANSFERENCIA_PAGO), TRANSFERENCIA_PAGO);
 assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_PAGO]'], null), [TRANSFERENCIA_PAGO]);
 assert.deepEqual(ponerTransferencia(['[TRANSFERENCIA_APARTE]'], null), [TRANSFERENCIA_APARTE]);
 assert.equal(pedir([saludo, dice('Info del 320i, aceptan tarjeta?')]), null);
+
+/* Un hola solo (Maxi, 29/12): sin auto conocido va su frase, con el nombre sólo si es de persona. */
+const holaEn = (mensajes, extra = {}) => holaSolo({ canal: 'whatsapp', mensajes, ...extra });
+const llega = (texto, creado = '2026-12-29 12:00:00') => ({ direccion: 'entrante', tipo: 'texto', texto, creado });
+const antes = { direccion: 'saliente', tipo: 'texto', texto: 'Está en USD 16.500.', creado: '2026-10-28 17:31:00' };
+assert.equal(holaEn([llega('hola')], { nombre: 'Tomás' }), 'Hola, en qué te puedo ayudar, Tomás?');
+assert.equal(holaEn([llega('Holaa, cómo estás?'), llega('Buenas tardes')]), 'Hola, en qué te puedo ayudar?');
+assert.equal(holaEn([llega('hola')], { nombre: 'viajesdeloco' }), 'Hola, en qué te puedo ayudar?');
+assert.equal(holaEn([llega('hola'), llega('precio?')]), null);
+assert.equal(holaEn([llega('Hola, tienen la Ranger?')]), null);
+assert.equal(holaEn([llega('hola')], { conOrigen: true }), null, 'primer contacto desde un anuncio: va ese auto');
+assert.equal(holaEn([antes, llega('hola')], { conOrigen: true }), 'Hola, en qué te puedo ayudar?', 'vuelve otro día');
+assert.equal(holaEn([{ ...antes, creado: '2026-12-29 11:00:00' }, llega('hola')]), null, 'hoy ya le escribimos');
+assert.equal(holaEn([llega('hola')], { anuncioVisto: Date.parse('2026-12-29T11:59:50Z') }), null, 'llegó recién por un anuncio');
+assert.equal(holaEn([{ ...llega('hola'), media_id: 'x' }]), null, 'contestó una historia');
+for (const [perfil, nombre] of [['Tomi • Viajar solo', 'Tomi'], ['Flavia Pérez Carli', 'Flavia'], ['JUAN PEREZ', 'Juan'],
+  ['Renner - Viajes y Turismo', ''], ['Monte De Dios', ''], ['Cosecha Lo Que Siembra', ''], ['..leo..', ''], ['schutz6075', '']]) {
+  assert.equal(nombreParaSaludar(perfil), nombre, perfil);
+}
+assert.equal(limpiarIA('Hola, en qué te puedo ayudar, Tomás?'), 'Hola, en qué te puedo ayudar, Tomás?');
 console.log('speeches OK');
