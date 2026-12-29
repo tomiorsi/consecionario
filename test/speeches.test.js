@@ -93,3 +93,13 @@ for (const [perfil, nombre] of [['Tomi • Viajar solo', 'Tomi'], ['Flavia Pére
 }
 assert.equal(limpiarIA('Hola, en qué te puedo ayudar, Tomás?'), 'Hola, en qué te puedo ayudar, Tomás?');
 console.log('speeches OK');
+
+/* 29/12: "se lo paso al equipo" no se dice más. Las frases aprobadas salen enteras y las
+   instrucciones no vuelven a pedir que se nombre al equipo. */
+import { readFileSync as leerFuente } from 'node:fs';
+for (const frase of ['Ya estamos con tu auto. Tenés fotos? Las que tengas.', 'Gracias por las fotos. Ya estamos con tu auto.',
+  'Soy Claudio, un asistente con inteligencia artificial de Manna Selected. Si querés hablar con una persona, decime.',
+  'Soy Claudio, el asistente de Manna Selected.']) assert.equal(limpiarIA(frase), frase);
+const ordenes = leerFuente(new URL('../src/instrucciones.js', import.meta.url), 'utf8');
+for (const orden of ['se lo pasás al equipo', 'se lo pasaste al equipo', 'a alguien del equipo cuando quiera', 'LE PASÁS TODO AL EQUIPO'])
+  assert.ok(!ordenes.includes(orden), `las instrucciones vuelven a pedir nombrar al equipo: ${orden}`);
