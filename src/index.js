@@ -32,7 +32,8 @@ import { mismaPregunta } from './preguntas.js';
 import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
 import { pasosDeConfirmacion } from './confirmaciones.js';
-import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas } from './importantes.js';
+import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas,
+  CLAVES_CONSIGNACION, HABLA_DE_PERMUTA, vinoDelAnuncioDeConsignacion } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
 import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento } from './aviso-visita.js';
 
@@ -2325,7 +2326,6 @@ function anuncioNuevo(anuncio, mensajes) {
    3. si es de consignación ("vendé tu auto"), lo dice.
    Se resuelve una vez por publicación y queda guardado
    (`estado.publicaciones`). */
-const CLAVES_CONSIGNACION = /consign|vend[eé] tu auto|vendemos tu auto|quer[eé]s vender tu|te lo vendemos/i;
 const NO_DISTINGUE = /^(coupe|coupé|cabrio|cabriolet|sedan|plus|line|sport|mild|hybrid|sdrive|limited|lounge|gr|iii|ii|benz)$/;
 
 function clavesDe(a) {
@@ -5216,7 +5216,37 @@ async function sumarAImportantesSiHayFotos(env, chatId, { siempre = false } = {}
       LIMIT 1`
   ).bind(chatId).first();
   if (otro) return;
+  if (await esConsignacion(env, chatId)) return;
   await guardarImportantes(manosImportantes(env), [...lista, chatId]);
+}
+
+/* Consignación: el chat marcado 'vendedor' o, si todavía no tiene marca, el que vino del
+   anuncio de consignaciones, que queda marcado para que la etiqueta le llegue sola. */
+async function esConsignacion(env, chatId) {
+  const anuncio = (await hayColumnaAnuncio(env)) ? ', anuncio' : '';
+  const c = await env.DB.prepare(`SELECT tipo${anuncio} FROM conversaciones WHERE id = ?`).bind(chatId).first();
+  if (c?.tipo) return c.tipo === 'vendedor';
+  if (!vinoDelAnuncioDeConsignacion(c?.anuncio)) return false;
+  await env.DB.prepare("UPDATE conversaciones SET tipo = 'vendedor' WHERE id = ? AND tipo IS NULL").bind(chatId).run();
+  return true;
+}
+
+/* Sale de Importante y se le saca la etiqueta. Si después resulta permuta, vuelve a entrar. */
+async function sacarDeImportantes(env, chatId) {
+  const lista = (await leerEstado(env, 'importantes'))?.valor ?? [];
+  if (!lista.includes(chatId)) return;
+  const sacados = (await leerEstado(env, 'importantes_sacados'))?.valor ?? [];
+  await guardarEstado(env, 'importantes_sacados', [...new Set([...sacados, chatId])].slice(-2000));
+  await guardarImportantes(manosImportantes(env), lista.filter((id) => id !== chatId));
+}
+
+/* Lo que él escribió o dijo en la charla (sin las fotos). Entra por el índice de la charla. */
+async function loQueEscribio(env, chatId) {
+  const m = await env.DB.prepare(
+    `SELECT group_concat(COALESCE(texto,''), ' ') AS t FROM mensajes
+      WHERE conversacion_id = ? AND direccion = 'entrante' AND tipo NOT IN ('imagen','video')`
+  ).bind(chatId).first();
+  return m?.t ?? '';
 }
 
 /* Cliente que deja su auto (permuta o consignación) y todavía no mandó fotos (regla del 21/12:
@@ -6427,7 +6457,8 @@ async function atenderSolo(env, disparos) {
     if (!cfg.prueba && !canalActivo(cfg, d.canal)) continue;
     try {
       let chat = await env.DB.prepare(
-        'SELECT id, canal, externo_id, humano, nombre, nota, etapa FROM conversaciones WHERE id = ?'
+        `SELECT id, canal, externo_id, humano, nombre, nota, etapa, tipo${(await hayColumnaAnuncio(env)) ? ', anuncio' : ''}
+           FROM conversaciones WHERE id = ?`
       ).bind(d.conversacion).first();
       /* En modo prueba Maxi es un cliente más, y el único si está apagado. */
       const esPrueba = Boolean(cfg.prueba) && esElJefe(env, chat);
@@ -6553,6 +6584,12 @@ async function atenderSolo(env, disparos) {
          valor, en permuta o en consignación. Queda marcado en el panel con
          lo que se juntó, para tenerlo a mano en "Para tasar". La marca no
          corta la charla: eso lo decide `derivar`, aparte. */
+      /* DEL ANUNCIO DE CONSIGNACIONES ES CONSIGNACIÓN (Maxi, 31/12: quedó como permuta y
+         fue a Importante). Sólo es permuta si él lo dice o hay un auto nuestro de por medio. */
+      if (r.paraTasar === 'permuta' && !r.autoId && !r.intencionCompra && vinoDelAnuncioDeConsignacion(chat.anuncio)
+          && !HABLA_DE_PERMUTA.test(await loQueEscribio(env, chat.id))) {
+        r.paraTasar = 'consignacion';
+      }
       const notaTasar = r.paraTasar
         ? `${PARA_TASAR} (${r.paraTasar === 'permuta' ? 'permuta' : 'consignación'}): ${r.resumenParaTasar ?? ''}`.trim()
         : null;
@@ -6574,12 +6611,17 @@ async function atenderSolo(env, disparos) {
          Clase B). Si el chat es de alguien que deja su auto (permuta o consignación)
          y ya mandó fotos o video, entra a la lista fija de Importantes en el momento.
          Si Maxi lo sacó a mano, no vuelve a entrar. */
-      if (r.paraTasar || String(chat.nota ?? '').startsWith(PARA_TASAR) || ['permuta', 'vendedor'].includes(chat.tipo)) {
-        await sumarAImportantesSiHayFotos(env, chat.id).catch((e) => console.error('Importantes:', e?.message ?? e));
-      }
       if (notaTasar) {
         await env.DB.prepare('UPDATE conversaciones SET nota = ?, tipo = ? WHERE id = ?')
           .bind(notaTasar, r.paraTasar === 'permuta' ? 'permuta' : 'vendedor', chat.id).run();
+      }
+      /* FOTOS: LA PERMUTA A IMPORTANTE, LA CONSIGNACIÓN A CONSIGNACIONES POSIBLES. La marca
+         ya quedó guardada arriba. Si la foto llegó antes de saberse qué era, acá se corrige. */
+      if (r.paraTasar === 'consignacion' && chat.tipo !== 'vendedor') {
+        await sacarDeImportantes(env, chat.id).catch((e) => console.error('Importantes:', e?.message ?? e));
+      } else if (r.paraTasar || String(chat.nota ?? '').startsWith(PARA_TASAR) || ['permuta', 'vendedor'].includes(chat.tipo)) {
+        await sumarAImportantesSiHayFotos(env, chat.id, { siempre: r.paraTasar === 'permuta' && chat.tipo === 'vendedor' })
+          .catch((e) => console.error('Importantes:', e?.message ?? e));
       }
       /* UNA VISITA NO CORTA LA CHARLA (Maxi, 31/10): el bot la confirma y
          sigue contestando. Si lo único que pasó fue la visita, no se pasa. */
@@ -6654,7 +6696,7 @@ async function atenderSolo(env, disparos) {
         /* PARA TASAR ES IMPORTANTE, permuta o consignación: ya hay un auto
            con datos y fotos esperando propuesta (Maxi, 29/10). */
         await escribirleAlJefe(env, 'Para tasar\n' +
-          lineaDe(chat, LISTAS.permuta,
+          lineaDe(chat, r.paraTasar === 'consignacion' ? LISTAS.consignacion : LISTAS.permuta,
             notaTasar.replace(/^Para tasar \([^)]*\):\s*/, '')));
       }
 
@@ -6678,7 +6720,7 @@ async function atenderSolo(env, disparos) {
         const avisados = (await leerEstado(env, 'para_cotizar_avisados'))?.valor ?? [];
         if (!avisados.includes(chat.id)) {
           if (!r.consulta && !r.derivar) {
-            await escribirleAlJefe(env, `Para cotizar\n${lineaDe(chat, LISTAS.permuta, r.resumenParaTasar ?? '')}`);
+            await escribirleAlJefe(env, `Para cotizar\n${lineaDe(chat, r.paraTasar === 'consignacion' ? LISTAS.consignacion : LISTAS.permuta, r.resumenParaTasar ?? '')}`);
           }
           await guardarEstado(env, 'para_cotizar_avisados', [...avisados, chat.id].slice(-1000));
         }
