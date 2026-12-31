@@ -4,6 +4,19 @@
    están cortadas. Va aparte de index.js para poder probarlo sin red ni base. */
 
 const DIA = 24 * 60 * 60 * 1000;
+
+/* CONSIGNACIÓN NO ES PERMUTA (Maxi, 31/12: "cuando te manden fotos para una consignación,
+   va al grupo de consignaciones posibles. Y cuando te manden fotos por una permuta, esas
+   siguen yendo a importante"). El anuncio de consignaciones se reconoce por su texto. */
+export const CLAVES_CONSIGNACION = /consign|vend[eé] tu auto|vendemos tu auto|quer[eé]s vender tu|te lo vendemos/i;
+export const HABLA_DE_PERMUTA = /permut|parte de pago|diferencia|\bcambio por\b|entrego mi|(toman|reciben) (mi|el|un|usad)/i;
+
+export function vinoDelAnuncioDeConsignacion(anuncio) {
+  try {
+    const a = JSON.parse(anuncio ?? 'null');
+    return Boolean(a) && CLAVES_CONSIGNACION.test(`${a.titulo ?? ''} ${a.texto ?? ''}`);
+  } catch { return false; }
+}
 export const DIAS_SIN_RESPUESTA = 7;
 
 /* La pestaña puente deja constancia cada 15 minutos; a los 45 sin nada, está cortada. */

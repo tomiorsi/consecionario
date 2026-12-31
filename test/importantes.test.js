@@ -1,6 +1,7 @@
 /* TESTS DE IMPORTANTES (23/12): quién sale a los 7 días, quién queda y que el que
    vuelve a entrar recupere la etiqueta. Corre con `node test/importantes.test.js`. */
-import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas, aMs } from '../src/importantes.js';
+import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas, aMs,
+  vinoDelAnuncioDeConsignacion, HABLA_DE_PERMUTA } from '../src/importantes.js';
 
 let fallas = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallas++; console.log(`✗ ${msg}`); } };
@@ -52,6 +53,19 @@ ok(aMs('2026-12-31 12:00:00') === AHORA, 'la fecha de D1 es UTC');
 ok(estadoEtiquetas(null, AHORA).cortadas, 'sin constancia: cortadas');
 ok(estadoEtiquetas({ cuando: hace(1) }, AHORA).cortadas, 'un día sin avisar: cortadas');
 ok(!estadoEtiquetas({ cuando: new Date(AHORA - 20 * 60e3).toISOString() }, AHORA).cortadas, '20 minutos: andando');
+
+/* Consignación o permuta. */
+const anuncio = (titulo, texto = '') => JSON.stringify({ id: '1', titulo, texto });
+ok(vinoDelAnuncioDeConsignacion(anuncio('Vendé tu auto como corresponde!')), 'anuncio de consignaciones');
+ok(vinoDelAnuncioDeConsignacion(anuncio('Manna', 'Dejanos tu auto en consignación')), 'consignación en el texto');
+ok(!vinoDelAnuncioDeConsignacion(anuncio('BMW 320i', 'Tomamos tu usado')), 'anuncio de un auto');
+ok(!vinoDelAnuncioDeConsignacion(null) && !vinoDelAnuncioDeConsignacion('roto{'), 'sin anuncio o roto');
+for (const t of ['Aceptan permuta?', 'lo doy en parte de pago', 'cuánto es la diferencia', 'entrego mi Gol', 'Toman usados?']) {
+  ok(HABLA_DE_PERMUTA.test(t), `es permuta: ${t}`);
+}
+for (const t of ['Tengo un 118i sport automático', 'Todos servicios oficiales', 'Ofrecen evaluación gratuita?', 'caja de cambios al día']) {
+  ok(!HABLA_DE_PERMUTA.test(t), `no habla de permuta: ${t}`);
+}
 
 console.log(`importantes: ${total - fallas}/${total} bien`);
 if (fallas) throw new Error(`${fallas} fallas`);
