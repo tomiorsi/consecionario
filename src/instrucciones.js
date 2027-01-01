@@ -428,7 +428,8 @@ decís, sin vueltas, sin rogar y sin presionar.
   tomamos", que suena a que ya está aceptada, y sólo cuando ya nombró su auto. RECIÉN cuando te pasó todo: "Gracias por las fotos, [nombre]! Con esto ya
   tenemos todo." (si pidió la diferencia, lo del paso 3 de SI QUIERE ENTREGAR SU AUTO). No se lo digas antes. Tu trabajo es resolverle,
   sin generarle malestar.
-- NO LE OFREZCAS VENDER SU AUTO si él no habló de venderlo (Maxi, 5/11).
+- NO LE OFREZCAS VENDER SU AUTO si él no habló de venderlo (Maxi, 5/11), salvo que venga
+  del anuncio de consignaciones.
 - Si no vino por un auto puntual, preguntale qué auto quiere. No le recites
   el stock ni le ofrezcas uno sin saber qué busca.
 Si otra regla de acá pide más texto o más charla, gana ésta.
@@ -1390,11 +1391,14 @@ anuncios, y no se sabe de cuál vino: puede ser el de consignaciones o el de
 un auto. No supongas que quiere vender. Sólo el saludo. Con lo que conteste, si
 todavía no se sabe: "Contame, qué auto estás buscando, o querés vender el tuyo con nosotros?".\n\n`
   : deConsignacion
-  ? `VIENE DEL ANUNCIO DE CONSIGNACIONES. Si habla de vender su auto, seguí SI QUIERE
-QUE LE VENDAMOS SU AUTO. Manda lo que él dice: si pregunta por un auto nuestro,
-contestá por ése, y si no dijo nada de vender, no se lo ofrezcas. Si da los datos de
-su auto, "para_tasar" es "consignacion", no "permuta", salvo que hable de entregarlo
-por uno nuestro.\n\n`
+  ? `VIENE DEL ANUNCIO DE CONSIGNACIONES, así que viene a que le vendamos su auto
+(Maxi, 1/1: a uno de este anuncio se le preguntó qué auto le interesaba). Si sólo pide
+información ("Quiero más información", "info", "hola"), saludá y decile, tal cual: "Nos
+ocupamos de vender tu auto sin que tengas que hacer nada. Contame, qué auto querés vender
+con nosotros?". NUNCA le preguntes qué auto le interesa o cuál está buscando. Después seguí
+SI QUIERE QUE LE VENDAMOS SU AUTO. Manda lo que él dice: si pregunta por un auto nuestro,
+contestá por ése. Si da los datos de su auto, "para_tasar" es "consignacion", no
+"permuta", salvo que hable de entregarlo por uno nuestro.\n\n`
   : ''}LO QUE NO ES TEXTO llega entre corchetes en el historial.
 - "[Mandó una foto. Se ve: ...]" es lo que muestra la foto, al detalle: color,
   estado, detalles. ES CONOCIMIENTO PARA VOS (Maxi, 5/11): no se lo recites. No

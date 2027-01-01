@@ -7845,7 +7845,10 @@ async function admin(peticion, env, ruta, metodo, ctx) {
     try {
       const r = await pensarRespuesta(env, 0, { automatico: true, simulacion: {
         canal, externo_id: null, nombre: texto(c?.nombre, 60) || null, mensajes,
-        posteo: texto(c?.posteo, 2000) || null } });
+        posteo: texto(c?.posteo, 2000) || null,
+        /* Para probar a quien entra por un anuncio: su título y su texto. */
+        anuncio: c?.anuncio ? JSON.stringify({ titulo: texto(c.anuncio.titulo, 300),
+          texto: texto(c.anuncio.texto, 1500) }) : null } });
       const ficha = r.autoId ? await fichaDe(env, r.autoId) : null;
       const yaEsta = ficha && mensajes.some((m) => m.direccion === 'saliente' && m.texto.includes(ficha.enlace));
       /* Igual que `atenderComentario`: un solo mensaje y sin link. */
