@@ -83,7 +83,7 @@ ok(!esConfirmacion('2027-01-02', true, ahora), 'mañana sin cerrar: todavía no'
 ok(!esConfirmacion('2027-01-05 10:00', false, ahora), 'más adelante: todavía no');
 igual(valeDesde('2027-01-02 10:00'), '2027-01-01 03:00:00', 'desde las 0 h del día anterior');
 
-const probar = async ({ mensajes, confirma = true, visita = '2027-01-02 10:00', extra = {}, veces = 1 }) => {
+const probar = async ({ mensajes, confirma = true, visita = '2027-01-02 10:00', extra = {}, veces = 1, cuando = ahora }) => {
   let agenda = [{ chat: 7, visita, ...extra }];
   const avisos = [];
   let leidas = 0;
@@ -92,7 +92,7 @@ const probar = async ({ mensajes, confirma = true, visita = '2027-01-02 10:00', 
     mensajes: async () => mensajes, leer: async () => { leidas++; return { confirma }; },
     avisar: async (v, nota) => avisos.push(nota),
   };
-  for (let i = 0; i < veces; i++) await revisarConfirmacion(manos, 7, ahora);
+  for (let i = 0; i < veces; i++) await revisarConfirmacion(manos, 7, cuando);
   return { avisos, leidas, agenda };
 };
 const pregunta = { direccion: 'saliente', texto: 'Mañana te esperamos con el auto listo!', creado: '2027-01-01 17:00:00' };
@@ -112,6 +112,17 @@ r = await probar({ mensajes: [pregunta, si], extra: { avisoConfirmada: '2027-01-
 igual([r.avisos.length, r.leidas], [0, 0], 'ya avisada');
 r = await probar({ mensajes: [pregunta, si], visita: '2027-01-05 10:00' });
 igual([r.avisos.length, r.leidas], [0, 0], 'la visita es más adelante');
+
+/* El sábado sale la confirmación del lunes: la respuesta del sábado vale. */
+const sabado = alas('2027-01-02T18:00:00Z');
+const delSabado = { direccion: 'entrante', texto: 'Dale, el lunes voy', creado: '2027-01-02 17:30:00' };
+r = await probar({ mensajes: [delSabado], visita: '2027-01-04', cuando: sabado,
+  extra: { confirmacion: '2027-01-02T17:00:18.588Z' } });
+igual(r.avisos, ['Contestó "Dale, el lunes voy"'], 'lunes confirmado el sábado');
+r = await probar({ mensajes: [delSabado], visita: '2027-01-04', cuando: sabado });
+igual(r.avisos.length, 0, 'lunes sin confirmación mandada: todavía no');
+r = await probar({ mensajes: [si], visita: '2026-12-31', extra: { confirmacion: '2026-12-30T17:00:00.000Z' } });
+igual([r.avisos.length, r.leidas], [0, 0], 'una visita que ya pasó');
 
 console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
 process.exit(fallas ? 1 : 0);
