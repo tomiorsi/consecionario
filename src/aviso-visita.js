@@ -103,3 +103,49 @@ export function avisaAlMomento(visita, aConfirmar, ahora = Date.now()) {
   return !aConfirmar || cuando === dia(ahora)
     || (cuando === dia(ahora + 24 * 3600 * 1000) && enBsAs(ahora).getUTCHours() >= 14);
 }
+
+/* LA CONFIRMACIÓN ES LA RESPUESTA DEL CLIENTE (Maxi, 1/1: "la confirmación se da cuando el
+   cliente me confirma el día anterior. Mandamos el mensaje y si contesta me mandás el
+   mensaje; si no contesta es porque no viene"). */
+const diaBsAs = (ms) => new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 10);
+const UN_DIA = 24 * 3600 * 1000;
+
+/* ¿Un aviso de ahora puede decir "confirmó que viene"? Sólo el día anterior o el mismo día. */
+export function esConfirmacion(visita, aConfirmar, ahora = Date.now()) {
+  const dia = String(visita).slice(0, 10);
+  return dia === diaBsAs(ahora) || (!aConfirmar && dia === diaBsAs(ahora + UN_DIA));
+}
+
+/* La visita de este chat que espera respuesta: es hoy o mañana y todavía no se avisó. */
+export function visitaPorConfirmar(agenda, chatId, ahora = Date.now()) {
+  const dias = [diaBsAs(ahora), diaBsAs(ahora + UN_DIA)];
+  return (agenda ?? []).find((v) => v.chat === chatId && !v.avisoConfirmada
+    && dias.includes(String(v.visita).slice(0, 10))) ?? null;
+}
+
+/* Desde cuándo vale una respuesta: las 0 h de Buenos Aires del día anterior, en UTC como en D1. */
+export function valeDesde(visita) {
+  return new Date(Date.parse(`${String(visita).slice(0, 10)}T00:00:00-03:00`) - UN_DIA)
+    .toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/* Llegó un mensaje del cliente: si con eso confirma la visita, recién ahí va el aviso.
+   `manos` = { agenda, guardar, mensajes, leer, avisar }. */
+export async function revisarConfirmacion(manos, chatId, ahora = Date.now()) {
+  const visita = visitaPorConfirmar(await manos.agenda(), chatId, ahora);
+  if (!visita) return false;
+  const mensajes = await manos.mensajes(chatId);
+  const desde = valeDesde(visita.visita);
+  const suyos = mensajes.filter((m) => m.direccion === 'entrante' && String(m.creado) >= desde);
+  if (!suyos.length) return false;
+  if (!(await manos.leer(visita, mensajes, desde))?.confirma) return false;
+  /* Se anota antes de avisar: dos mensajes seguidos no mandan dos avisos. */
+  const agenda = await manos.agenda();
+  const suya = visitaPorConfirmar(agenda, chatId, ahora);
+  if (!suya) return false;
+  suya.avisoConfirmada = diaBsAs(ahora);
+  await manos.guardar(agenda);
+  const dijo = String(suyos[suyos.length - 1].texto ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  await manos.avisar(suya, dijo ? `Contestó "${dijo}"` : 'Contestó');
+  return true;
+}

@@ -11,6 +11,9 @@
 
 export const PREGUNTA_HORA = 'Sabés a qué hora podés venir?';
 
+/* Para saber si un envío que falló era la confirmación. */
+export const esTextoDeConfirmacion = (t) => /^(Mañana|El lunes) te esperamos con el .+ listo!/i.test(String(t ?? ''));
+
 const limpio = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 export function pasosDeConfirmacion({ canal, cuandoEs, auto, pideHora, escribioHace23h, pausa }) {

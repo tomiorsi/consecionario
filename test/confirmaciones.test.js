@@ -2,7 +2,7 @@
    lo mismo, que salga la plantilla del día correcto, que sin modelo diga "auto" y que
    ningún texto de cliente lleve ¿, ¡ ni dos puntos.
    Corre con `node test/confirmaciones.test.js`. Si algo falla, el proceso termina con error. */
-import { pasosDeConfirmacion, PREGUNTA_HORA } from '../src/confirmaciones.js';
+import { pasosDeConfirmacion, PREGUNTA_HORA, esTextoDeConfirmacion } from '../src/confirmaciones.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let total = 0;
@@ -86,6 +86,14 @@ for (const nombre of ['visita_manana', 'visita_lunes', 'visita_hora']) {
   ok(p.categoria === 'UTILITY', `${nombre} va como UTILITY`);
   ok(!/[¿¡:]/.test(p.texto), `${nombre} no lleva ¿, ¡ ni dos puntos`);
 }
+
+/* Reconocer la confirmación cuando un envío falla (1/1). */
+for (const cuandoEs of ['mañana', 'el lunes']) {
+  const [primero] = pasosDeConfirmacion({ canal: 'whatsapp', cuandoEs, auto: 'BMW 325i', pideHora: true, escribioHace23h: false, pausa: 1 });
+  ok(esTextoDeConfirmacion(primero.texto), `reconoce la confirmación de ${cuandoEs}`);
+}
+ok(!esTextoDeConfirmacion(PREGUNTA_HORA), 'la pregunta de la hora no es la confirmación');
+ok(!esTextoDeConfirmacion('Dale, mañana te esperamos.'), 'otra frase no es la confirmación');
 
 console.log(`${total - fallas}/${total} pruebas bien`);
 if (fallas) process.exit(1);

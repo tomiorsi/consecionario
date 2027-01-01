@@ -31,11 +31,12 @@ import * as RT from './retargeting.js';
 import { mismaPregunta } from './preguntas.js';
 import { correrProgramadas, TIPOS_IG, archivosProgramados } from './programadas.js';
 import { clienteIA, rutaGasto } from './gasto.js';
-import { pasosDeConfirmacion } from './confirmaciones.js';
+import { pasosDeConfirmacion, esTextoDeConfirmacion } from './confirmaciones.js';
 import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas,
   CLAVES_CONSIGNACION, HABLA_DE_PERMUTA, vinoDelAnuncioDeConsignacion } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
-import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento } from './aviso-visita.js';
+import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento,
+  esConfirmacion, revisarConfirmacion } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -3863,6 +3864,8 @@ export class Envios extends DurableObject {
       } catch (e) {
         console.error('No salió una parte de la respuesta:', e?.message ?? e);
         cola.length = 0;
+        if (paso.confirmacionDe) await avisarConfirmacionCaida(this.env, paso.confirmacionDe)
+          .catch((x) => console.error('Aviso de confirmación caída:', x?.name ?? 'error'));
       }
     }
     if (cola.length) {
@@ -4110,6 +4113,10 @@ async function anotarEstadosDeEnvio(env, aviso) {
   await guardarEstado(env, 'estados_de_envio', [...antes, ...nuevos].slice(-40));
   for (const f of nuevos.filter((x) => x.estado === 'failed')) {
     await anotarAviso(env, `No se entregó un WhatsApp al número terminado en ${f.para}: ${f.motivo ?? 'sin motivo'} (código ${f.codigo ?? '?'})`);
+    const caido = f.id ? await env.DB.prepare('SELECT conversacion_id, texto FROM mensajes WHERE externo_id = ?')
+      .bind(f.id).first() : null;
+    if (caido && esTextoDeConfirmacion(caido.texto)) await avisarConfirmacionCaida(env, caido.conversacion_id)
+      .catch((x) => console.error('Aviso de confirmación caída:', x?.name ?? 'error'));
   }
 }
 
@@ -4822,6 +4829,9 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
     ...(lasClaves.length ? { claves: lasClaves } : {}) };
   /* Ya les va a llegar a Maxi y a Colo: esa noche no se repite. */
   if ((avisar && !aConfirmar) || (mismaCita && antes.avisadaEquipo)) nueva.avisadaEquipo = true;
+  /* El aviso de "confirmó que viene" no se repite para la misma cita. */
+  if (antes?.avisoConfirmada && antes.visita === visita) nueva.avisoConfirmada = antes.avisoConfirmada;
+  else if (avisar && esConfirmacion(visita, aConfirmar)) nueva.avisoConfirmada = diaDeBsAs();
   resto.push(nueva);
   resto.sort((a, b) => aMs(a.visita) - aMs(b.visita));
   await guardarEstado(env, 'agenda', resto.filter((v) => aMs(v.visita) > Date.now() - 12 * HORAS));
@@ -4839,7 +4849,7 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
   if (avisaAlMomento(visita, aConfirmar)) {
     await avisarVisitaPorWhatsapp(env, chat, nueva,
       { nombre, nota: sinContestar ? 'El bot no le contestó, escribile vos' : null,
-        neutra: aConfirmar && visita.slice(0, 10) !== diaDeBsAs() }).catch((e) => anotarAviso(env,
+        neutra: !esConfirmacion(visita, aConfirmar) }).catch((e) => anotarAviso(env,
       `No pude mandarte por WhatsApp el aviso de la visita: ${String(e?.message ?? e).slice(0, 150)}`));
   }
 }
@@ -5374,7 +5384,10 @@ async function confirmarVisitasDeManana(env) {
        quedaron de antes y por ahí se olvidaron. */
     if (v.confirmadaEl && diaDeBsAs(v.confirmadaEl) === diaDeBsAs()) {
       lineas.push(`${fichaDeVisita(v)}\nConfirmó hoy: no le mandé el recordatorio.`);
-      paraElEquipo.push({ c, v, nota: 'Confirmó hoy', neutra: false });
+      if (!v.avisoConfirmada) {
+        v.avisoConfirmada = diaDeBsAs();
+        paraElEquipo.push({ c, v, nota: 'Confirmó hoy', neutra: false });
+      }
       continue;
     }
     /* A TODOS LOS QUE VIENEN, AUNQUE LOS HAYA ATENDIDO EL EQUIPO (Maxi, 14/12:
@@ -5423,13 +5436,15 @@ async function confirmarVisitasDeManana(env) {
       const falta = !escribioHace23h && pasos.find((p) => p.plantilla && !aprobadas.has(p.plantilla));
       if (falta) {
         lineas.push(`${fichaDeVisita(v)}\nNo le mandé la confirmación: Meta todavía no aprobó la plantilla ${falta.plantilla}.`);
-        paraElEquipo.push({ c, v, neutra: Boolean(v.aConfirmar),
+        paraElEquipo.push({ c, v, neutra: true,
           nota: 'No le salió la confirmación porque Meta no aprobó el texto, escribile vos' });
         continue;
       }
       const visto = (await env.DB.prepare(
         `SELECT COALESCE(MAX(id), 0) AS n FROM mensajes WHERE conversacion_id = ? AND direccion = 'entrante'`
       ).bind(c.id).first())?.n ?? 0;
+      /* Si el primer mensaje no sale, que a Maxi no le parezca que no contestó. */
+      pasos[0].confirmacionDe = c.id;
       await env.ENVIOS.get(env.ENVIOS.idFromName(`visita-${c.id}`)).encolar(
         { id: c.id, canal: c.canal, externo_id: c.externo_id },
         pasos,
@@ -5441,8 +5456,8 @@ async function confirmarVisitasDeManana(env) {
     }
     /* Fuera de las 24 h sale la plantilla aprobada, con el modelo (y la hora, si falta). Se lo decimos a Maxi. */
     const fueraDeVentana = enviadaAhora && !escribioHace23h;
-    paraElEquipo.push({ c, v, neutra: Boolean(v.aConfirmar),
-      nota: enviada ? 'Ya le mandé la confirmación' : 'No le mandé la confirmación, confirmale vos' });
+    /* Si salió la confirmación, a Maxi no le va nada hasta que el cliente conteste. */
+    if (!enviada) paraElEquipo.push({ c, v, neutra: true, nota: 'No le mandé la confirmación, confirmale vos' });
     lineas.push(`${fichaDeVisita(v)}${v.aConfirmar && !enviada ? '\nEs a confirmar: no le mandé nada.' : enviada ? (fueraDeVentana ? (preguntoHora ? '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla, y la pregunta de la hora con otra.' : '\nHace más de 24 horas que no escribe: le mandé la confirmación con la plantilla.') : preguntoHora ? '\nLe mandé la confirmación. Después le pregunto a qué hora viene.' : '\nLe mandé la confirmación.') : '\nConfirmale vos: no escribió en las últimas 23 horas y por Instagram o Facebook no se le puede mandar.'}`);
   }
   await guardarEstado(env, 'agenda', agenda);
@@ -6442,6 +6457,61 @@ ${charla}` }],
   }
 }
 
+/* ¿CON LO QUE CONTESTÓ, CONFIRMÓ QUE VIENE? (Maxi, 1/1) */
+async function leerConfirmacion(env, v, mensajes, desde) {
+  const charla = mensajes.map((m) => `[${m.creado} UTC] ${m.direccion === 'entrante' ? 'CLIENTE' : 'NOSOTROS'}: `
+    + String(m.texto ?? '').replace(/\s+/g, ' ').slice(0, 300)).join('\n');
+  const r = await clienteIA(env, 'Confirmación de visita').messages.create({
+    model: MODELO, max_tokens: 800, thinking: { type: 'disabled' },
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: {
+      type: 'object', additionalProperties: false,
+      properties: { confirma: { type: 'boolean' } }, required: ['confirma'] } } },
+    messages: [{ role: 'user', content: `Concesionaria de autos en Buenos Aires. Hoy es ${hoyEnBsAs()} (hora de Buenos Aires; los mensajes están en UTC, 3 horas más). Tiene anotada esta visita del cliente: ${v.visita}.
+Mirá SÓLO lo que escribió el CLIENTE desde ${desde} UTC. "confirma": true si con eso confirma que viene ese día ("sí", "dale", "ahí estaré", un pulgar, decir a qué hora llega, aunque cambie la hora). false si no puede, la pasa a otro día, duda ("capaz", "te aviso") o habla de otra cosa sin confirmar.
+
+CHARLA:
+${charla}` }],
+  });
+  try { return JSON.parse((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')); }
+  catch (e) { console.error('Confirmación de visita: respuesta ilegible', r.stop_reason ?? '', e?.name ?? ''); return null; }
+}
+
+async function revisarConfirmaciones(env, disparos) {
+  if (!env.ANTHROPIC_API_KEY) return;
+  for (const chatId of new Set(disparos.map((d) => d.conversacion))) {
+    await revisarConfirmacion({
+      agenda: async () => (await leerEstado(env, 'agenda'))?.valor ?? [],
+      guardar: (agenda) => guardarEstado(env, 'agenda', agenda),
+      mensajes: async () => ((await env.DB.prepare(
+        `SELECT direccion, texto, creado FROM mensajes WHERE conversacion_id = ? AND clase = 'mensaje'
+            AND creado > datetime('now','-4 days') ORDER BY id DESC LIMIT 14`
+      ).bind(chatId).all()).results ?? []).reverse(),
+      leer: (v, mensajes, desde) => leerConfirmacion(env, v, mensajes, desde),
+      avisar: async (v, nota) => {
+        const chat = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?')
+          .bind(chatId).first();
+        if (chat) await avisarVisitaPorWhatsapp(env, chat, v, { nota }).catch((e) => anotarAviso(env,
+          `No pude mandarte por WhatsApp que confirmó la visita: ${String(e?.message ?? e).slice(0, 150)}`));
+      },
+    }, chatId);
+  }
+}
+
+/* SI LA CONFIRMACIÓN NO LE LLEGÓ, QUE NO PASE POR "NO CONTESTÓ". */
+async function avisarConfirmacionCaida(env, chatId) {
+  const agenda = (await leerEstado(env, 'agenda'))?.valor ?? [];
+  const v = agenda.find((x) => x.chat === chatId && x.visita.slice(0, 10) >= diaDeBsAs());
+  if (!v || v.avisoCaida === diaDeBsAs()) return;
+  v.avisoCaida = diaDeBsAs();
+  await guardarEstado(env, 'agenda', agenda);
+  const chat = await env.DB.prepare('SELECT id, canal, externo_id, nombre FROM conversaciones WHERE id = ?')
+    .bind(chatId).first();
+  if (!chat) return;
+  await avisarVisitaPorWhatsapp(env, chat, v, { neutra: true, nota: 'No le llegó la confirmación, confirmale vos' })
+    .catch((e) => anotarAviso(env,
+      `No pude avisarte que no le llegó la confirmación: ${String(e?.message ?? e).slice(0, 150)}`));
+}
+
 async function atenderSolo(env, disparos) {
   const cfg = await configDelBot(env);
   if (!cfg.prueba && !disparos.some((d) => canalActivo(cfg, d.canal))) return;
@@ -7038,7 +7108,12 @@ async function recibirDeMeta(peticion, env, ctx) {
       /* La agenda primero: no depende de que la IA conteste (Maxi, 17/12). */
       if (deClientes.length) await anotarVisitasSinBot(env, deClientes)
         .catch((e) => console.error('No se pudo anotar la visita:', e?.message ?? e));
-      if (deClientes.length) await atenderSolo(env, deClientes);
+      /* A la par de contestar, para no demorar la respuesta al cliente. */
+      if (deClientes.length) await Promise.all([
+        revisarConfirmaciones(env, deClientes)
+          .catch((e) => console.error('No se pudo revisar la confirmación:', e?.name ?? 'error')),
+        atenderSolo(env, deClientes),
+      ]);
     })());
   }
 
