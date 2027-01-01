@@ -4829,6 +4829,8 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
     ...(lasClaves.length ? { claves: lasClaves } : {}) };
   /* Ya les va a llegar a Maxi y a Colo: esa noche no se repite. */
   if ((avisar && !aConfirmar) || (mismaCita && antes.avisadaEquipo)) nueva.avisadaEquipo = true;
+  /* Mismo día: la confirmación ya salió, y la respuesta se sigue esperando. */
+  if (antes?.confirmacion && antes.visita.slice(0, 10) === visita.slice(0, 10)) nueva.confirmacion = antes.confirmacion;
   /* El aviso de "confirmó que viene" no se repite para la misma cita. */
   if (antes?.avisoConfirmada && antes.visita === visita) nueva.avisoConfirmada = antes.avisoConfirmada;
   else if (avisar && esConfirmacion(visita, aConfirmar)) nueva.avisoConfirmada = diaDeBsAs();

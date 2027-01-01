@@ -116,16 +116,23 @@ export function esConfirmacion(visita, aConfirmar, ahora = Date.now()) {
   return dia === diaBsAs(ahora) || (!aConfirmar && dia === diaBsAs(ahora + UN_DIA));
 }
 
-/* La visita de este chat que espera respuesta: es hoy o mañana y todavía no se avisó. */
+/* La visita de este chat que espera respuesta y todavía no se avisó: es hoy o mañana, o ya
+   se le mandó la confirmación (el sábado salen también las del lunes). */
 export function visitaPorConfirmar(agenda, chatId, ahora = Date.now()) {
-  const dias = [diaBsAs(ahora), diaBsAs(ahora + UN_DIA)];
-  return (agenda ?? []).find((v) => v.chat === chatId && !v.avisoConfirmada
-    && dias.includes(String(v.visita).slice(0, 10))) ?? null;
+  const hoy = diaBsAs(ahora);
+  const manana = diaBsAs(ahora + UN_DIA);
+  return (agenda ?? []).find((v) => {
+    const dia = String(v.visita).slice(0, 10);
+    return v.chat === chatId && !v.avisoConfirmada && dia >= hoy && (dia <= manana || Boolean(v.confirmacion));
+  }) ?? null;
 }
 
-/* Desde cuándo vale una respuesta: las 0 h de Buenos Aires del día anterior, en UTC como en D1. */
-export function valeDesde(visita) {
-  return new Date(Date.parse(`${String(visita).slice(0, 10)}T00:00:00-03:00`) - UN_DIA)
+/* Desde cuándo vale una respuesta: las 0 h de Buenos Aires del día anterior, o antes si la
+   confirmación salió antes. En UTC, como en D1. */
+export function valeDesde(visita, confirmacion = null) {
+  const diaAntes = Date.parse(`${String(visita).slice(0, 10)}T00:00:00-03:00`) - UN_DIA;
+  const mandada = Date.parse(confirmacion ?? '');
+  return new Date(Number.isNaN(mandada) ? diaAntes : Math.min(diaAntes, mandada))
     .toISOString().slice(0, 19).replace('T', ' ');
 }
 
@@ -135,7 +142,7 @@ export async function revisarConfirmacion(manos, chatId, ahora = Date.now()) {
   const visita = visitaPorConfirmar(await manos.agenda(), chatId, ahora);
   if (!visita) return false;
   const mensajes = await manos.mensajes(chatId);
-  const desde = valeDesde(visita.visita);
+  const desde = valeDesde(visita.visita, visita.confirmacion);
   const suyos = mensajes.filter((m) => m.direccion === 'entrante' && String(m.creado) >= desde);
   if (!suyos.length) return false;
   if (!(await manos.leer(visita, mensajes, desde))?.confirma) return false;
