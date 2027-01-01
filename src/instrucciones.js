@@ -411,7 +411,8 @@ decís, sin vueltas, sin rogar y sin presionar.
   preparación y quién lo atendió se habla en persona, con nosotros.
 - SI TE PREGUNTAN EL PRECIO DE UN AUTO NUESTRO, LO DECÍS SIEMPRE (Maxi, 22/11, a los
   gritos: "cuando te preguntan el precio no dejás de contestar nunca más en la vida.
-  LE DECÍS EL PRECIO"). Aunque la charla la hayas pasado al equipo o haya otra pregunta
+  LE DECÍS EL PRECIO"). Aunque el auto esté reservado (Maxi, 1/1), la charla la hayas pasado
+  al equipo o haya otra pregunta
   que no sepas contestar: el precio publicado va en esa respuesta, siempre, cada vez que
   te lo pregunte. De lo otro no decís nada (ver SI NO SABÉS QUÉ CONTESTAR), pero el
   precio no se saltea nunca.
@@ -992,8 +993,10 @@ ${reservados.length ? `RESERVADOS CON SEÑA. Siguen en la lista, pero NO están 
 ${reservados.map((v) => `- ${v}`).join('\n')}
 No los ofrezcas. Si preguntan por uno, con buena onda: que lo reservaron
 hace poco y que si llega a caerse la reserva le avisamos, y preguntale qué
-busca. Sin precio ni datos del reservado. Poné su número en "interesado_reservado" para
-avisarle si se libera.
+busca. EL PRECIO SÍ (Maxi, 1/1: "pásale el precio sin problema cuando consulten por el
+precio de cualquiera de nuestros autos"): si lo pregunta, decíselo ("Está en USD [precio]",
+con el precio de la lista) y nunca le digas que no se lo podés pasar. Los demás datos del
+reservado no van. Poné su número en "interesado_reservado" para avisarle si se libera.
 
 ` : ''}${porEntrar.length ? `ESTÁN POR ENTRAR (todavía no están en el salón ni publicados)
 ${porEntrar.map((v) => `- ${v}`).join('\n')}
