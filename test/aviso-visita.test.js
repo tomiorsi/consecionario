@@ -1,7 +1,7 @@
 /* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
    Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
    `node test/aviso-visita.test.js`. Los datos son inventados. */
-import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento } from '../src/aviso-visita.js';
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, esConfirmacion, valeDesde, revisarConfirmacion, avisaAlMomento } from '../src/aviso-visita.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let fallas = 0, total = 0;
@@ -74,6 +74,44 @@ ok(!avisaAlMomento('2026-12-29', true, alas('2026-12-28T15:00:00Z')), 'mañana a
 ok(avisaAlMomento('2026-12-29', true, alas('2026-12-28T21:11:00Z')), 'mañana después de las 14: avisa');
 ok(avisaAlMomento('2026-12-29', true, alas('2026-12-29T01:00:00Z')), 'mañana a las 22: avisa');
 ok(!avisaAlMomento('2026-12-30', true, alas('2026-12-28T21:11:00Z')), 'pasado mañana: todavía no');
+
+/* La confirmación es la respuesta del cliente (Maxi, 1/1). */
+const ahora = alas('2027-01-01T20:00:00Z');
+ok(esConfirmacion('2027-01-02 10:00', false, ahora), 'firme para mañana: confirma');
+ok(esConfirmacion('2027-01-01', true, ahora), 'hoy: confirma');
+ok(!esConfirmacion('2027-01-02', true, ahora), 'mañana sin cerrar: todavía no');
+ok(!esConfirmacion('2027-01-05 10:00', false, ahora), 'más adelante: todavía no');
+igual(valeDesde('2027-01-02 10:00'), '2027-01-01 03:00:00', 'desde las 0 h del día anterior');
+
+const probar = async ({ mensajes, confirma = true, visita = '2027-01-02 10:00', extra = {}, veces = 1 }) => {
+  let agenda = [{ chat: 7, visita, ...extra }];
+  const avisos = [];
+  let leidas = 0;
+  const manos = {
+    agenda: async () => structuredClone(agenda), guardar: async (a) => { agenda = a; },
+    mensajes: async () => mensajes, leer: async () => { leidas++; return { confirma }; },
+    avisar: async (v, nota) => avisos.push(nota),
+  };
+  for (let i = 0; i < veces; i++) await revisarConfirmacion(manos, 7, ahora);
+  return { avisos, leidas, agenda };
+};
+const pregunta = { direccion: 'saliente', texto: 'Mañana te esperamos con el auto listo!', creado: '2027-01-01 17:00:00' };
+const si = { direccion: 'entrante', texto: 'Dale, ahí estaré', creado: '2027-01-01 17:30:00' };
+const vieja = { direccion: 'entrante', texto: '10.00 am', creado: '2026-12-23 23:07:00' };
+
+let r = await probar({ mensajes: [vieja, pregunta, si] });
+igual(r.avisos, ['Contestó "Dale, ahí estaré"'], 'confirma: un aviso con lo que dijo');
+igual(r.agenda[0].avisoConfirmada, '2027-01-01', 'queda anotado');
+r = await probar({ mensajes: [pregunta, si], veces: 2 });
+igual(r.avisos.length, 1, 'no avisa dos veces');
+r = await probar({ mensajes: [vieja, pregunta] });
+igual([r.avisos.length, r.leidas], [0, 0], 'no contestó: no viene, no se avisa ni se lee');
+r = await probar({ mensajes: [pregunta, si], confirma: false });
+igual([r.avisos.length, r.agenda[0].avisoConfirmada], [0, undefined], 'contesta otra cosa: nada');
+r = await probar({ mensajes: [pregunta, si], extra: { avisoConfirmada: '2027-01-01' } });
+igual([r.avisos.length, r.leidas], [0, 0], 'ya avisada');
+r = await probar({ mensajes: [pregunta, si], visita: '2027-01-05 10:00' });
+igual([r.avisos.length, r.leidas], [0, 0], 'la visita es más adelante');
 
 console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
 process.exit(fallas ? 1 : 0);
