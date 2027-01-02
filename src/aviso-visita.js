@@ -1,3 +1,4 @@
+import { nombraAuto } from './speeches.js';
 /* EL AVISO DE VISITA AL EQUIPO, POR WHATSAPP (Maxi, 28/12: "eso lo hacemos en
    Manna Motors. Quiero hacer lo mismo en Manna Selected"). Un mensaje por visita,
    con el formato de Motors. Acá sólo se arma el texto; lo manda index.js. */
@@ -110,30 +111,61 @@ export function avisaAlMomento(visita, aConfirmar, ahora = Date.now()) {
 const diaBsAs = (ms) => new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 10);
 const UN_DIA = 24 * 3600 * 1000;
 
-/* ¿Un aviso de ahora puede decir "confirmó que viene"? Sólo el día anterior o el mismo día. */
+/* ¿Un aviso de ahora puede decir "confirmó que viene"? Sólo con día y hora cerrados, y para
+   hoy o mañana (Maxi, 2/1: un "a confirmar" de hoy salía como confirmado). */
 export function esConfirmacion(visita, aConfirmar, ahora = Date.now()) {
   const dia = String(visita).slice(0, 10);
-  return dia === diaBsAs(ahora) || (!aConfirmar && dia === diaBsAs(ahora + UN_DIA));
+  return !aConfirmar && (dia === diaBsAs(ahora) || dia === diaBsAs(ahora + UN_DIA));
 }
 
-/* La visita de este chat que espera respuesta y todavía no se avisó: es hoy o mañana, o ya
-   se le mandó la confirmación (el sábado salen también las del lunes). */
+/* La visita de este chat que espera respuesta: ya se le mandó la confirmación y no se avisó.
+   Sin confirmación mandada no hay nada que contestar (un "sí" a otra cosa no cuenta). */
 export function visitaPorConfirmar(agenda, chatId, ahora = Date.now()) {
   const hoy = diaBsAs(ahora);
-  const manana = diaBsAs(ahora + UN_DIA);
-  return (agenda ?? []).find((v) => {
-    const dia = String(v.visita).slice(0, 10);
-    return v.chat === chatId && !v.avisoConfirmada && dia >= hoy && (dia <= manana || Boolean(v.confirmacion));
-  }) ?? null;
+  return (agenda ?? []).find((v) => v.chat === chatId && Boolean(v.confirmacion)
+    && !v.avisoConfirmada && String(v.visita).slice(0, 10) >= hoy) ?? null;
 }
 
-/* Desde cuándo vale una respuesta: las 0 h de Buenos Aires del día anterior, o antes si la
-   confirmación salió antes. En UTC, como en D1. */
-export function valeDesde(visita, confirmacion = null) {
-  const diaAntes = Date.parse(`${String(visita).slice(0, 10)}T00:00:00-03:00`) - UN_DIA;
-  const mandada = Date.parse(confirmacion ?? '');
-  return new Date(Number.isNaN(mandada) ? diaAntes : Math.min(diaAntes, mandada))
-    .toISOString().slice(0, 19).replace('T', ' ');
+/* Vale lo que escriba después de la confirmación. En UTC, como en D1. */
+export function valeDesde(confirmacion) {
+  return new Date(confirmacion).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/* SÓLO SI LO DIJO (Maxi, 2/1: avisó que uno que quiere vender su X5 venía a las 12 por una
+   RAM; nunca dijo que venía). La IA tiene que copiar la frase del cliente, y acá se mira que
+   esté escrita y que hable de venir o de un día u hora. */
+const plano = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+const HABLA_DE_VENIR = /\b(voy|vamos|vengo|venimos|paso|pasamos|pasar|pasare|ire|iremos|llego|llegamos|llegare|me acerco|nos acercamos|estoy yendo|estamos yendo|salgo para|nos vemos|estare|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|mediodia|a la tarde)\b|\ba las \d|\b\d{1,2} ?(hs|h)\b/;
+const ES_OTRA_COSA = /vacacion|\b(paso|mando|envio|pasar|mandar) .{0,20}(foto|video|dato|cedula)/;
+
+export function dijoQueViene(frase, mensajes) {
+  const f = plano(frase);
+  if (!f || !HABLA_DE_VENIR.test(f) || ES_OTRA_COSA.test(f)) return false;
+  return (mensajes ?? []).some((m) => m.direccion === 'entrante' && ` ${plano(m.texto)} `.includes(` ${f} `));
+}
+
+/* La hora que la IA da por cerrada tiene que estar escrita en la charla (salió "12:00" sin
+   que nadie la dijera). */
+export function horaEscrita(hora, mensajes) {
+  const h = Number(String(hora).slice(0, 2));
+  if (!(h > 0)) return false;
+  const n = h > 12 ? `(?:${h}|${h - 12})` : `0?${h}`;
+  const dicha = new RegExp(`\\b(?:a las|las|tipo) ${n}\\b|\\b${n} ?(?:hs|h|am|pm)\\b|\\b${n} (?:00|15|30|45)\\b|^${n}$`);
+  return (mensajes ?? []).some((m) => {
+    const t = plano(m.texto);
+    return dicha.test(t) || (h === 12 && t.includes('mediodia'));
+  });
+}
+
+/* El auto, sólo si se nombró en la charla: nunca uno que elija la IA. */
+export function autoQueNombro(elegido, autos, mensajes) {
+  const auto = (autos ?? []).find((a) => plano(a.modelo) && ` ${plano(elegido)} `.includes(` ${plano(a.modelo)} `));
+  if (!auto) return null;
+  const texto = (mensajes ?? []).map((m) => m.texto ?? '').join(' ');
+  const unicoDeSuMarca = autos.filter((a) => plano(a.marca) === plano(auto.marca)).length === 1;
+  return nombraAuto(texto, auto) || (unicoDeSuMarca && ` ${plano(texto)} `.includes(` ${plano(auto.marca)} `))
+    ? String(elegido).slice(0, 80) : null;
 }
 
 /* Llegó un mensaje del cliente: si con eso confirma la visita, recién ahí va el aviso.
@@ -142,7 +174,7 @@ export async function revisarConfirmacion(manos, chatId, ahora = Date.now()) {
   const visita = visitaPorConfirmar(await manos.agenda(), chatId, ahora);
   if (!visita) return false;
   const mensajes = await manos.mensajes(chatId);
-  const desde = valeDesde(visita.visita, visita.confirmacion);
+  const desde = valeDesde(visita.confirmacion);
   const suyos = mensajes.filter((m) => m.direccion === 'entrante' && String(m.creado) >= desde);
   if (!suyos.length) return false;
   if (!(await manos.leer(visita, mensajes, desde))?.confirma) return false;

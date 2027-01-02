@@ -1,7 +1,7 @@
 /* TESTS DEL AVISO DE VISITA AL EQUIPO (28/12): el texto tiene que salir como en
    Manna Motors y la diferencia sólo si la dijimos nosotros. Corre con
    `node test/aviso-visita.test.js`. Los datos son inventados. */
-import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, esConfirmacion, valeDesde, revisarConfirmacion, avisaAlMomento } from '../src/aviso-visita.js';
+import { PLANTILLA_AVISO, cuandoViene, partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, dijoQueViene, autoQueNombro, horaEscrita, esConfirmacion, valeDesde, revisarConfirmacion, avisaAlMomento } from '../src/aviso-visita.js';
 import { PLANTILLAS, textoDe } from '../src/plantillas.js';
 
 let fallas = 0, total = 0;
@@ -78,13 +78,14 @@ ok(!avisaAlMomento('2026-12-30', true, alas('2026-12-28T21:11:00Z')), 'pasado ma
 /* La confirmación es la respuesta del cliente (Maxi, 1/1). */
 const ahora = alas('2027-01-01T20:00:00Z');
 ok(esConfirmacion('2027-01-02 10:00', false, ahora), 'firme para mañana: confirma');
-ok(esConfirmacion('2027-01-01', true, ahora), 'hoy: confirma');
+ok(!esConfirmacion('2027-01-01', true, ahora), 'hoy sin cerrar: no dice confirmó');
+ok(esConfirmacion('2027-01-01 18:00', false, ahora), 'hoy cerrado: confirma');
 ok(!esConfirmacion('2027-01-02', true, ahora), 'mañana sin cerrar: todavía no');
 ok(!esConfirmacion('2027-01-05 10:00', false, ahora), 'más adelante: todavía no');
-igual(valeDesde('2027-01-02 10:00'), '2027-01-01 03:00:00', 'desde las 0 h del día anterior');
+igual(valeDesde('2027-01-01T17:00:18.588Z'), '2027-01-01 17:00:18', 'vale lo que escriba después de la confirmación');
 
 const probar = async ({ mensajes, confirma = true, visita = '2027-01-02 10:00', extra = {}, veces = 1, cuando = ahora }) => {
-  let agenda = [{ chat: 7, visita, ...extra }];
+  let agenda = [{ chat: 7, visita, confirmacion: '2027-01-01T17:00:00.000Z', ...extra }];
   const avisos = [];
   let leidas = 0;
   const manos = {
@@ -110,7 +111,7 @@ r = await probar({ mensajes: [pregunta, si], confirma: false });
 igual([r.avisos.length, r.agenda[0].avisoConfirmada], [0, undefined], 'contesta otra cosa: nada');
 r = await probar({ mensajes: [pregunta, si], extra: { avisoConfirmada: '2027-01-01' } });
 igual([r.avisos.length, r.leidas], [0, 0], 'ya avisada');
-r = await probar({ mensajes: [pregunta, si], visita: '2027-01-05 10:00' });
+r = await probar({ mensajes: [pregunta, si], visita: '2027-01-05 10:00', extra: { confirmacion: undefined } });
 igual([r.avisos.length, r.leidas], [0, 0], 'la visita es más adelante');
 
 /* El sábado sale la confirmación del lunes: la respuesta del sábado vale. */
@@ -119,10 +120,33 @@ const delSabado = { direccion: 'entrante', texto: 'Dale, el lunes voy', creado: 
 r = await probar({ mensajes: [delSabado], visita: '2027-01-04', cuando: sabado,
   extra: { confirmacion: '2027-01-02T17:00:18.588Z' } });
 igual(r.avisos, ['Contestó "Dale, el lunes voy"'], 'lunes confirmado el sábado');
-r = await probar({ mensajes: [delSabado], visita: '2027-01-04', cuando: sabado });
+r = await probar({ mensajes: [delSabado], visita: '2027-01-04', cuando: sabado, extra: { confirmacion: undefined } });
 igual(r.avisos.length, 0, 'lunes sin confirmación mandada: todavía no');
 r = await probar({ mensajes: [si], visita: '2026-12-31', extra: { confirmacion: '2026-12-30T17:00:00.000Z' } });
 igual([r.avisos.length, r.leidas], [0, 0], 'una visita que ya pasó');
+
+/* Sólo si lo dijo (Maxi, 2/1): el que vende su X5 no venía, y menos por una RAM. */
+const x5 = ['Tengo un bmw x5 2011', 'Nono', 'Yo estoy en flores', '20 minutis', 'Esta semana justo me voy de vacaciones', 'De una muchas gracias Maxi']
+  .map((texto) => ({ direccion: 'entrante', texto }));
+for (const frase of ['Yo estoy en flores', '20 minutis', 'Esta semana justo me voy de vacaciones', 'Paso hoy a las 12', null]) {
+  ok(!dijoQueViene(frase, x5), `no es venir: ${frase}`);
+}
+const viene = [{ direccion: 'entrante', texto: 'Dale, mañana paso a las 11' }, { direccion: 'saliente', texto: 'Venís el viernes' }];
+ok(dijoQueViene('mañana paso a las 11', viene), 'lo dijo con sus palabras');
+ok(!dijoQueViene('Venís el viernes', viene), 'lo dijimos nosotros, no él');
+ok(!dijoQueViene('Mañana te paso las fotos', [{ direccion: 'entrante', texto: 'Mañana te paso las fotos' }]), 'mandar fotos no es venir');
+const enVenta = [{ marca: 'RAM', modelo: '1500 Rebel Mild-Hybrid' }, { marca: 'BMW', modelo: '325i Coupé' }, { marca: 'BMW', modelo: '320i' }];
+igual(autoQueNombro('RAM 1500 Rebel Mild-Hybrid 2024', enVenta, x5), null, 'la RAM no se nombró');
+igual(autoQueNombro('BMW 325i Coupé 2011', enVenta, x5), null, 'decir BMW no alcanza si hay dos');
+igual(autoQueNombro('RAM 1500 Rebel Mild-Hybrid 2024', enVenta, [{ texto: 'voy a ver la RAM' }]), 'RAM 1500 Rebel Mild-Hybrid 2024', 'la nombró');
+igual(autoQueNombro('BMW 325i Coupé 2011', enVenta, [{ texto: 'paso a ver el 325i' }]), 'BMW 325i Coupé 2011', 'nombró el modelo');
+
+/* La hora cerrada tiene que estar escrita. */
+ok(!horaEscrita('12:00', x5), 'nadie dijo las 12');
+for (const [hora, texto] of [['11:00', 'mañana paso a las 11'], ['10:00', '10.00 am'], ['17:30', 'llego 17:30'], ['17:00', 'tipo 5 voy'], ['12:00', 'al mediodía estoy'], ['16:00', '16hs'], ['11:00', '11']]) {
+  ok(horaEscrita(hora, [{ texto }]), `hora escrita: ${texto}`);
+}
+ok(!horaEscrita('14:00', [{ texto: 'cambiarle la nafta 2 veces por mes' }]), 'un número suelto no es la hora');
 
 console.log(fallas ? `${fallas} fallas de ${total}` : `${total} pruebas OK`);
 process.exit(fallas ? 1 : 0);

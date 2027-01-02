@@ -36,7 +36,7 @@ import { guardarImportantes, sacarSinRespuesta, estadoEtiquetas,
   CLAVES_CONSIGNACION, HABLA_DE_PERMUTA, vinoDelAnuncioDeConsignacion } from './importantes.js';
 import { rutasConexiones } from './conexiones.js';
 import { partesDelAviso, conDiferencia, conNota, intentosDelAviso, PLANTILLA_CONSULTA, partesDeLaConsulta, sinPromesas, avisaAlMomento,
-  esConfirmacion, revisarConfirmacion } from './aviso-visita.js';
+  esConfirmacion, revisarConfirmacion, dijoQueViene, autoQueNombro, horaEscrita } from './aviso-visita.js';
 
 const GRUPOS = ['alta-gama', 'evolution', 'deportivos', 'urbanos'];
 const TAMANOS = ['1600', '640'];
@@ -4810,7 +4810,7 @@ function clavesDeVisita(lista) {
     .map((t) => String(t ?? '').trim().slice(0, 120)).filter(Boolean).slice(0, 3);
 }
 
-async function agendarVisita(env, chat, { visita, auto = null, condiciones = null, motivo = null, aConfirmar = false, avisar = true, claves = [], nombre = null, sinContestar = false }) {
+async function agendarVisita(env, chat, { visita, auto = null, condiciones = null, motivo = null, aConfirmar = false, avisar = true, claves = [], nombre = null, sinContestar = false, soloSiFirme = false }) {
   const agenda = (await leerEstado(env, 'agenda'))?.valor ?? [];
   /* LA MISMA VISITA NO SE AVISA DOS VECES (2/11: llegaron cuatro avisos
      iguales de un mismo cliente, uno por cada mensaje de la charla). Se
@@ -4848,7 +4848,7 @@ async function agendarVisita(env, chat, { visita, auto = null, condiciones = nul
      Manna Selected"). Sale cuando la visita queda firme, cuando dice que viene hoy, o
      si es para mañana y el aviso de las 14 ya salió. Cambia el "por WhatsApp no" del
      24/11 sólo para las visitas. */
-  if (avisaAlMomento(visita, aConfirmar)) {
+  if (avisaAlMomento(visita, aConfirmar) && !(soloSiFirme && aConfirmar)) {
     await avisarVisitaPorWhatsapp(env, chat, nueva,
       { nombre, nota: sinContestar ? 'El bot no le contestó, escribile vos' : null,
         neutra: !esConfirmacion(visita, aConfirmar) }).catch((e) => anotarAviso(env,
@@ -6432,17 +6432,20 @@ async function anotarVisitasSinBot(env, disparos) {
           visita: { anyOf: [{ type: 'string' }, { type: 'null' }] },
           firme: { type: 'boolean' },
           auto: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          frase: { anyOf: [{ type: 'string' }, { type: 'null' }] },
         },
-        required: ['visita', 'firme', 'auto'] } } },
+        required: ['visita', 'firme', 'auto', 'frase'] } } },
       messages: [{ role: 'user', content: `Concesionaria de autos en Buenos Aires. Hoy es ${hoyEnBsAs()} (hora de Buenos Aires; los mensajes están en UTC, 3 horas más).
 ${yaEsta ? `Ya tiene agendada una visita: ${yaEsta.visita}.` : 'No tiene visita agendada.'}
 Nuestros autos: ${autos.map((a) => `${a.marca} ${a.modelo} ${a.anio ?? ''}`).join('; ')}.
 Leé la charla y decí si el cliente dijo que viene al salón un día concreto ("voy a la tarde", "paso mañana", "me acerco el viernes", "el martes a las 11").
 "Mañana te paso" o "te paso las fotos mañana" NO es venir: es mandar algo. Si dice que no puede viajar hasta una fecha, null.
+Estar en un barrio, decir cuánto tarda en llegar, contar que se va de viaje o de vacaciones, "vemos", "coordinamos" o "puede ser" NO es decir que viene. Ante la duda, todo null.
+"frase": las palabras EXACTAS, copiadas de UN mensaje del CLIENTE, donde dice que viene. Si no hay ninguna, todo null.
 "visita": la fecha en que viene, "AAAA-MM-DD HH:MM" si hay hora, o "AAAA-MM-DD" si no la hay. null si no dijo que viene un día concreto, si canceló, o si es la misma visita que ya tiene.
 Si sólo dice que capaz o que avisa ("si puedo el sábado te aviso") y ya tiene una visita firme, null: no se la cambia. Si no tiene ninguna, ponela igual.
 "firme": true sólo si quedó un día y una hora acordados.
-"auto": qué auto nuestro viene a ver, como figura en la lista, o null.
+"auto": qué auto nuestro dijo que viene a ver, como figura en la lista. Si no nombró ninguno, null.
 
 CHARLA:
 ${charla}` }],
@@ -6454,8 +6457,12 @@ ${charla}` }],
     const visita = String(dato?.visita ?? '');
     if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(visita) || visita.slice(0, 10) < diaDeBsAs()) continue;
     if (yaEsta && yaEsta.visita === visita) continue;
-    await agendarVisita(env, chat, { visita, auto: dato.auto ? String(dato.auto).slice(0, 80) : yaEsta?.auto ?? null,
-      aConfirmar: !(dato.firme && visita.length > 10), avisar: true, claves: yaEsta?.claves ?? [] });
+    /* Si no lo dijo él con sus palabras, no hay visita (Maxi, 2/1). */
+    if (!dijoQueViene(dato.frase, results)) continue;
+    /* El chat lo atiende el equipo: por WhatsApp sólo si quedó día y hora. */
+    await agendarVisita(env, chat, { visita, auto: autoQueNombro(dato.auto, autos, results) ?? yaEsta?.auto ?? null,
+      aConfirmar: !(dato.firme && visita.length > 10 && horaEscrita(visita.slice(11), results)),
+      avisar: true, claves: yaEsta?.claves ?? [], soloSiFirme: true });
   }
 }
 
@@ -6469,7 +6476,7 @@ async function leerConfirmacion(env, v, mensajes, desde) {
       type: 'object', additionalProperties: false,
       properties: { confirma: { type: 'boolean' } }, required: ['confirma'] } } },
     messages: [{ role: 'user', content: `Concesionaria de autos en Buenos Aires. Hoy es ${hoyEnBsAs()} (hora de Buenos Aires; los mensajes están en UTC, 3 horas más). Tiene anotada esta visita del cliente: ${v.visita}.
-Mirá SÓLO lo que escribió el CLIENTE desde ${desde} UTC. "confirma": true si con eso confirma que viene ese día ("sí", "dale", "ahí estaré", un pulgar, decir a qué hora llega, aunque cambie la hora). false si no puede, la pasa a otro día, duda ("capaz", "te aviso") o habla de otra cosa sin confirmar.
+Ya le mandamos la confirmación de esa visita. Mirá SÓLO lo que escribió el CLIENTE desde ${desde} UTC, o sea después. "confirma": true SÓLO si contesta a esa confirmación diciendo que viene ("sí", "dale", "ahí estaré", un pulgar, a qué hora llega, aunque cambie la hora). false si habla de otra cosa o dice "sí" a otra pregunta, si no puede, si la pasa a otro día o si duda ("capaz", "te aviso").
 
 CHARLA:
 ${charla}` }],
